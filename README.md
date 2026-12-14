@@ -27,14 +27,14 @@ Point it at a running Garage node to manage cluster health, buckets, objects, ac
 
 ## Key features
 
-- **Dashboard.** Shows cluster health, node and partition status, storage use per bucket as a chart and a ranked list, and recently created buckets. A metrics panel reads S3 requests, errors and block I/O from Garage's Prometheus endpoint.
+- **Dashboard.** Shows cluster health, node and partition status, storage use per bucket as a chart and a ranked list, and recently created buckets. A Cluster activity panel reads S3 requests, errors and block I/O from Garage's Prometheus endpoint and charts how much each changed between polls while the page is open.
 - **Buckets.** Create, inspect and configure buckets: global and local aliases, quotas, and static website hosting. The UI shows the website's public URL ready to copy, and can generate a directory listing that it keeps up to date.
 - **Object browser.** Browse prefixes, upload and download objects, create folders, delete many objects at once, and abort unfinished multipart uploads.
 - **Sharing.** One dialog creates an expiring presigned link for a private object, or shows an object's public website URL.
 - **Access keys.** Create and inspect keys, and give them read, write or owner permission on a bucket.
 - **Users and roles.** A setup wizard creates the first administrator on a new instance, and Settings → Users manages accounts after that. There are two roles: admin, and a read-only viewer limited to an allowlist of requests. Users change their own passwords, and every session is CSRF-protected. Accounts are not configured through environment variables. See [`docs/authentication.md`](docs/authentication.md).
 - **Audit log.** Every state-changing request, including denied writes, goes to stdout as one JSON line recording who made it, the action, the path and the status.
-- **Layout and themes.** The sidebar groups pages by area, every page has breadcrumbs, and the bucket table sorts by column. Eleven light and dark themes share pastel's rounded controls, and Dark Pastel is the default. Pick one in Settings → Appearance; the choice is saved per browser.
+- **Layout, designs and themes.** The sidebar groups pages by area, every page has breadcrumbs, and the bucket table sorts by column. Two designs: Refined, the default (Inter type, a quieter sidebar, denser tables), and Original, the layout of 3.11 and earlier. Eleven light and dark themes color either one, and Dark Pastel is the default. Pick both in Settings → Appearance; the choice is saved per browser.
 - **Deployment.** The image is built for amd64 and arm64, runs as a non-root user, has a healthcheck, shuts down gracefully and is published to GHCR.
 
 ## Screenshots
@@ -56,6 +56,8 @@ Point it at a running Garage node to manage cluster health, buckets, objects, ac
 | First-run setup | Settings → Users |
 |:---:|:---:|
 | [![Setup](docs/screenshots/setup-wizard.png)](docs/screenshots/setup-wizard.png) | [![Users](docs/screenshots/settings-users.png)](docs/screenshots/settings-users.png) |
+| **Cluster activity** | **Settings → Appearance** |
+| [![Cluster activity](docs/screenshots/dashboard-activity-dark.png)](docs/screenshots/dashboard-activity-dark.png) | [![Appearance](docs/screenshots/settings-appearance.png)](docs/screenshots/settings-appearance.png) |
 
 **Light theme (Pastel)**
 
