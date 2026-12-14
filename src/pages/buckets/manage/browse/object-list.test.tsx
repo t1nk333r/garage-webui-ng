@@ -128,7 +128,9 @@ const renderedObjectNames = () =>
     .getAllByRole("row")
     .map((row) => row.querySelector("td:nth-child(2)"))
     .filter((cell): cell is HTMLTableCellElement => cell !== null)
-    .map((cell) => cell.textContent?.trim())
+    // An object's cell also holds the size and date line shown on phones,
+    // so read only its name line when there is one (folders have none).
+    .map((cell) => (cell.querySelector("[data-object-name]") ?? cell).textContent?.trim())
     .filter((text): text is string => !!text && text !== "Actions");
 
 describe("ObjectList", () => {

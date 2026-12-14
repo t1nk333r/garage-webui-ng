@@ -20,13 +20,13 @@ const BucketWebsiteLink = ({ bucket }: { bucket: Bucket }) => {
   }
 
   return (
-    <div role="none" className="tabs tabs-bordered">
+    <div role="none" className="tabs tabs-bordered shrink-0">
       <a
         href={`${url}/`}
         target="_blank"
         rel="noreferrer"
         title={`${url}/`}
-        className="tab flex flex-row items-center gap-x-2 h-auto shrink-0"
+        className="tab flex flex-row items-center gap-x-2 h-auto shrink-0 whitespace-nowrap"
       >
         <Globe size={20} aria-hidden="true" />
         <span>Website</span>

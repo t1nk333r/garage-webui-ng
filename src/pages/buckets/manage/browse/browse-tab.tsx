@@ -98,8 +98,11 @@ const BrowseTab = () => {
           prefixHistory={prefixHistory}
           actions={
             <>
-              <div className="flex items-center gap-1">
+              {/* Below md the search box shrinks to fit beside the buttons
+                  instead of pushing the upload button out of the card. */}
+              <div className="flex items-center gap-1 max-md:min-w-0 max-md:flex-1">
                 <Input
+                  className="max-md:w-full max-md:min-w-0"
                   aria-label="Search objects"
                   placeholder="Search this folder and below…"
                   value={search}
