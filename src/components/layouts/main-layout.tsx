@@ -2,12 +2,16 @@ import { useEffect } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { useDisclosure } from "@/hooks/useDisclosure";
 import { useAuth } from "@/hooks/useAuth";
+import appStore from "@/stores/app-store";
+import { useStore } from "zustand";
 import ModernLayout from "../modern/modern-layout";
+import RefinedLayout from "../refined/refined-layout";
 
 const MainLayout = () => {
   const sidebar = useDisclosure();
   const { pathname } = useLocation();
   const auth = useAuth();
+  const design = useStore(appStore, (s) => s.design);
 
   useEffect(() => {
     if (sidebar.isOpen) {
@@ -29,7 +33,11 @@ const MainLayout = () => {
     return <Navigate to="/auth/login" />;
   }
 
-  return <ModernLayout sidebar={sidebar} />;
+  return design === "original" ? (
+    <ModernLayout sidebar={sidebar} />
+  ) : (
+    <RefinedLayout sidebar={sidebar} />
+  );
 };
 
 export default MainLayout;

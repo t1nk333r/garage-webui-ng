@@ -6,6 +6,9 @@ import { useState } from "react";
 import ThemeProvider from "@/components/containers/theme-provider";
 import ErrorBoundary from "@/components/containers/error-boundary";
 import { installPreloadRecovery } from "@/lib/preload-recovery";
+// Inter is used only by the refined design; the browser fetches the font
+// files only when a rule names the face.
+import "@fontsource-variable/inter";
 import "./styles.css";
 
 // Recover once from chunk hashes left stale by an upgrade. Installed at module

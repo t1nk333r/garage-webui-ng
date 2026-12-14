@@ -36,7 +36,7 @@ export default function SetupPage() {
   return (
     <div className="min-h-svh flex items-center justify-center p-4">
       <form onSubmit={form.handleSubmit((v) => setup.mutate(v))}>
-        <Card className="w-full max-w-md" bordered>
+        <Card className="ui-auth-card w-full max-w-md" bordered>
           <Card.Body>
             <Card.Title tag="h2">Set up Garage WebUI-NG</Card.Title>
             <p className="text-base-content/60">

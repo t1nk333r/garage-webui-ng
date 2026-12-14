@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import appStore from "@/stores/app-store";
@@ -28,7 +28,7 @@ vi.hoisted(() => {
 
 describe("AppearanceTab", () => {
   beforeEach(() => {
-    appStore.setState({ theme: "dark-pastel" });
+    appStore.setState({ theme: "dark-pastel", design: "refined" });
   });
 
   it("marks the current theme as checked", () => {
@@ -46,5 +46,31 @@ describe("AppearanceTab", () => {
     await userEvent.setup().click(screen.getByRole("radio", { name: /^nord/i }));
 
     expect(appStore.getState().theme).toBe("nord");
+  });
+
+  it("marks the current design as checked", () => {
+    render(<AppearanceTab />);
+    const designs = screen.getByRole("radiogroup", { name: "Design" });
+
+    expect(within(designs).getByRole("radio", { name: /^refined/i })).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
+    expect(within(designs).getByRole("radio", { name: /^original/i })).toHaveAttribute(
+      "aria-checked",
+      "false"
+    );
+  });
+
+  it("switches back to the original design and keeps the theme", async () => {
+    appStore.setState({ theme: "nord" });
+    render(<AppearanceTab />);
+    const designs = screen.getByRole("radiogroup", { name: "Design" });
+
+    await userEvent
+      .setup()
+      .click(within(designs).getByRole("radio", { name: /^original/i }));
+
+    expect(appStore.getState()).toMatchObject({ design: "original", theme: "nord" });
   });
 });

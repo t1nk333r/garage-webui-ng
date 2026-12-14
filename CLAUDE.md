@@ -93,10 +93,18 @@ out here, so an agent working nearby doesn't fly blind:
   `X-Frame-Options: SAMEORIGIN` always, plus a `Content-Security-Policy` that
   sandboxes the response body (`objectViewCSP`) — an inline-safe MIME type
   still gets a scriptless, framed-only-by-self origin.
-- **Layout and themes.** There is one layout, `src/components/modern/`
-  (adapted from Noooste/garage-ui); the original "classic" layout has been
-  removed. Its page header is fed from `PageContext`. The theme lives in
-  `appStore` (`src/stores/app-store.ts`, persisted per browser). Themes are
+- **Layout, designs and themes.** There are two designs, chosen per browser
+  in Settings → Appearance and kept in `appStore` as `design`
+  (`src/app/designs.ts`). `refined` (the default, `src/components/refined/`)
+  and `original` (`src/components/modern/`, adapted from Noooste/garage-ui,
+  the layout of 3.11 and earlier) share pages, `navGroups`
+  (`src/components/modern/nav.ts`) and the page header fed from
+  `PageContext`. The design is set as `data-design` on `<html>`, beside
+  `data-theme`, and every rule in `src/app/refined.css` is scoped under
+  `[data-design="refined"]`, so `original` must stay exactly the old look:
+  style the refined design there or in `src/components/refined/`, never by
+  changing shared components unscoped. The theme also lives in `appStore`
+  (`src/stores/app-store.ts`, persisted per browser). Themes are
   daisyUI's plus the local default `dark-pastel`, all built in
   `tailwind.config.js` with
   pastel's shape tokens; a new dark theme must also join `darkThemes`

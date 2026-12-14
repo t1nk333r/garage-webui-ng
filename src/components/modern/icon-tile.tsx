@@ -43,7 +43,7 @@ const IconTile = ({ icon: Icon, tone = "primary", size = "md", className }: Prop
   <span
     aria-hidden="true"
     className={cn(
-      "inline-flex shrink-0 items-center justify-center",
+      "ui-icon-tile inline-flex shrink-0 items-center justify-center",
       sizes[size].box,
       tones[tone],
       className

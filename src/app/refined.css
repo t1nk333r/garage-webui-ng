@@ -1,0 +1,621 @@
+/*
+ * The "refined" design (src/app/designs.ts).
+ *
+ * Every rule here is scoped to <html data-design="refined">, which
+ * ThemeProvider sets from the stored choice, so the "original" design is the
+ * stylesheet without this file. Colors come only from the active daisyUI theme
+ * (--p, --b1, --bc and the rest), so every theme in src/app/themes.ts works in
+ * both designs.
+ *
+ * Rules that restyle a daisyUI component use the zero-specificity
+ * `:where([data-design="refined"])` prefix. They then tie with daisyUI's own
+ * selectors and win by coming later, while Tailwind utilities on an element
+ * (h-auto, w-full) still win over both, as they do in the original design.
+ */
+
+@layer base {
+  :root[data-design="refined"] {
+    /* Shape: softer than pastel's pills, the same on every theme. */
+    --rounded-box: 0.875rem;
+    --rounded-btn: 0.625rem;
+    --rounded-badge: 1.9rem;
+    --tab-radius: 0.5rem;
+    --animation-btn: 0s;
+    --btn-focus-scale: 1;
+
+    /* Hairlines and fills mixed from the theme's text color, so they hold
+       the same weight on a light or a dark theme. */
+    --rf-line: color-mix(in oklab, oklch(var(--bc)) 11%, transparent);
+    --rf-line-strong: color-mix(in oklab, oklch(var(--bc)) 18%, transparent);
+    --rf-hover: color-mix(in oklab, oklch(var(--bc)) 6%, transparent);
+    --rf-active: color-mix(in oklab, oklch(var(--bc)) 9%, transparent);
+    --rf-muted: color-mix(in oklab, oklch(var(--bc)) 62%, transparent);
+    --rf-ring: color-mix(in oklab, oklch(var(--p)) 32%, transparent);
+
+    /* Motion tokens: hover in, hover out, press. */
+    --rf-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --rf-in: 150ms;
+    --rf-out: 120ms;
+    --rf-press: 90ms;
+
+    font-family: "Inter Variable", "Inter", ui-sans-serif, system-ui,
+      -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-feature-settings: "cv11", "ss03", "cv05";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  :root[data-design="refined"] body {
+    font-size: 0.875rem;
+    line-height: 1.5;
+  }
+
+  :root[data-design="refined"] ::selection {
+    background: color-mix(in oklab, oklch(var(--p)) 35%, transparent);
+  }
+
+  :root[data-design="refined"] :focus-visible {
+    outline: 2px solid oklch(var(--p));
+    outline-offset: 2px;
+  }
+
+  :root[data-design="refined"] * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--rf-line-strong) transparent;
+  }
+
+  /* Numbers line up in stats. Tables are left alone: tabular figures widen
+     Inter's hyphen, which spaces out names like "app-uploads"; their number
+     cells already carry tabular-nums. */
+  :root[data-design="refined"] .rf-num {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@layer components {
+  /* ── Lines ───────────────────────────────────────────────────────────── */
+  /* These and the ui-* hooks below restyle a Tailwind utility or sit beside
+     one on the same element, so they take the full-specificity prefix. */
+
+  [data-design="refined"] .border-base-300 {
+    border-color: var(--rf-line);
+  }
+
+  [data-design="refined"]
+    .divide-base-300
+    > :not([hidden])
+    ~ :not([hidden]) {
+    border-color: var(--rf-line);
+  }
+
+  /* ── Cards and surfaces ──────────────────────────────────────────────── */
+
+  :where([data-design="refined"]) .card {
+    border-radius: var(--rounded-box);
+  }
+
+  :where([data-design="refined"]) .card-bordered,
+  :where([data-design="refined"]) .card.border {
+    border: 1px solid var(--rf-line);
+  }
+
+  /* styles.css pads .card-body after this file loads, so this one takes
+     the full prefix to win. */
+  [data-design="refined"] .card-body {
+    padding: 1.25rem;
+    gap: 0.75rem;
+  }
+
+  @media (min-width: 768px) {
+    [data-design="refined"] .card-body {
+      padding: 1.5rem;
+    }
+  }
+
+  :where([data-design="refined"]) .card-title {
+    font-size: 0.9375rem;
+    font-weight: 600;
+    letter-spacing: -0.005em;
+  }
+
+  :where([data-design="refined"]) .modal-box {
+    border: 1px solid var(--rf-line);
+    border-radius: var(--rounded-box);
+    padding: 1.5rem;
+    box-shadow:
+      0 24px 48px -12px rgb(0 0 0 / 0.35),
+      0 0 0 1px rgb(0 0 0 / 0.04);
+  }
+
+  :where([data-design="refined"]) .modal-box > h3:first-child {
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: -0.005em;
+  }
+
+  /* Floating menus (src/components/ui/menu.tsx) and dropdowns. */
+  :where([data-design="refined"]) .menu {
+    font-size: 0.8125rem;
+  }
+
+  :where([data-design="refined"]) .dropdown-content,
+  :where([data-design="refined"]) [role="menu"].menu {
+    border: 1px solid var(--rf-line);
+    border-radius: 0.75rem;
+    box-shadow: 0 16px 32px -12px rgb(0 0 0 / 0.35);
+  }
+
+  :where([data-design="refined"]) .menu li > *:not(ul, .menu-title, details, .btn) {
+    border-radius: 0.5rem;
+  }
+
+  :where([data-design="refined"])
+    .menu
+    li
+    > *:not(ul, .menu-title, details, .btn):hover {
+    background-color: var(--rf-hover);
+  }
+
+  :where([data-design="refined"]) .menu-title {
+    font-size: 0.6875rem;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--rf-muted);
+  }
+
+  /* ── Buttons ─────────────────────────────────────────────────────────── */
+  /* Sizes are restated in daisyUI's own order, because the base .btn rule
+     below would otherwise outrank the size rules declared before it. */
+
+  :where([data-design="refined"]) .btn {
+    height: 2.5rem;
+    min-height: 2.5rem;
+    padding-left: 1rem;
+    padding-right: 1rem;
+    gap: 0.5rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    letter-spacing: -0.005em;
+    border-radius: var(--rounded-btn);
+    transition:
+      color var(--rf-in) var(--rf-ease),
+      background-color var(--rf-in) var(--rf-ease),
+      border-color var(--rf-in) var(--rf-ease),
+      box-shadow var(--rf-in) var(--rf-ease),
+      transform var(--rf-out) var(--rf-ease);
+  }
+
+  :where([data-design="refined"]) .btn-xs {
+    height: 1.5rem;
+    min-height: 1.5rem;
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+    font-size: 0.75rem;
+    gap: 0.25rem;
+  }
+
+  :where([data-design="refined"]) .btn-sm {
+    height: 2rem;
+    min-height: 2rem;
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+    font-size: 0.8125rem;
+    gap: 0.375rem;
+  }
+
+  :where([data-design="refined"]) .btn-md {
+    height: 2.5rem;
+    min-height: 2.5rem;
+    padding-left: 1rem;
+    padding-right: 1rem;
+    font-size: 0.875rem;
+  }
+
+  :where([data-design="refined"]) .btn-lg {
+    height: 3rem;
+    min-height: 3rem;
+    padding-left: 1.25rem;
+    padding-right: 1.25rem;
+    font-size: 1rem;
+  }
+
+  :where([data-design="refined"]) .btn-square,
+  :where([data-design="refined"]) .btn-circle {
+    height: 2.5rem;
+    width: 2.5rem;
+    padding: 0;
+  }
+
+  :where([data-design="refined"]) .btn-square:where(.btn-xs),
+  :where([data-design="refined"]) .btn-circle:where(.btn-xs) {
+    height: 1.5rem;
+    width: 1.5rem;
+  }
+
+  :where([data-design="refined"]) .btn-square:where(.btn-sm),
+  :where([data-design="refined"]) .btn-circle:where(.btn-sm) {
+    height: 2rem;
+    width: 2rem;
+  }
+
+  :where([data-design="refined"]) .btn-square:where(.btn-lg),
+  :where([data-design="refined"]) .btn-circle:where(.btn-lg) {
+    height: 3rem;
+    width: 3rem;
+  }
+
+  :where([data-design="refined"]) .btn-circle {
+    border-radius: 9999px;
+  }
+
+  :where([data-design="refined"]) .btn-ghost:hover,
+  :where([data-design="refined"]) .btn-ghost.btn-active {
+    background-color: var(--rf-hover);
+    border-color: transparent;
+  }
+
+  :where([data-design="refined"]) .btn-outline:not(.btn-primary, .btn-error, .btn-success, .btn-warning, .btn-info, .btn-secondary, .btn-accent) {
+    border-color: var(--rf-line-strong);
+    color: oklch(var(--bc));
+  }
+
+  :where([data-design="refined"]) .btn-outline:not(.btn-primary, .btn-error, .btn-success, .btn-warning, .btn-info, .btn-secondary, .btn-accent):hover {
+    background-color: var(--rf-hover);
+    border-color: color-mix(in oklab, oklch(var(--bc)) 28%, transparent);
+    color: oklch(var(--bc));
+  }
+
+  /* Hover steps a button up 1px; a press sinks it 1px below rest. Only a
+     fine pointer gets the step, so a tap never leaves a button raised. */
+  @media (hover: hover) and (pointer: fine) {
+    :where([data-design="refined"]) .btn:hover:not(:disabled, .btn-disabled, [disabled]) {
+      transform: translateY(-1px);
+      transition-duration: var(--rf-in);
+    }
+  }
+
+  :where([data-design="refined"]) .btn:active:hover:not(:disabled, .btn-disabled, [disabled]),
+  :where([data-design="refined"]) .btn:active:focus:not(:disabled, .btn-disabled, [disabled]) {
+    transform: translateY(1px) scale(0.985);
+    transition-duration: var(--rf-press);
+    animation: none;
+  }
+
+  /* ── Inputs ──────────────────────────────────────────────────────────── */
+
+  :where([data-design="refined"]) .input,
+  :where([data-design="refined"]) .select,
+  :where([data-design="refined"]) .textarea {
+    border-color: var(--rf-line-strong);
+    border-radius: var(--rounded-btn);
+    font-size: 0.875rem;
+    transition:
+      border-color 140ms var(--rf-ease),
+      box-shadow 140ms var(--rf-ease);
+  }
+
+  :where([data-design="refined"]) .input,
+  :where([data-design="refined"]) .select {
+    height: 2.5rem;
+    min-height: 2.5rem;
+  }
+
+  :where([data-design="refined"]) .input-sm,
+  :where([data-design="refined"]) .select-sm {
+    height: 2rem;
+    min-height: 2rem;
+    font-size: 0.8125rem;
+  }
+
+  :where([data-design="refined"]) .input:focus,
+  :where([data-design="refined"]) .input:focus-within,
+  :where([data-design="refined"]) .select:focus,
+  :where([data-design="refined"]) .textarea:focus {
+    outline: none;
+    border-color: oklch(var(--p));
+    box-shadow: 0 0 0 3px var(--rf-ring);
+  }
+
+  :where([data-design="refined"]) .label-text {
+    font-size: 0.8125rem;
+    font-weight: 500;
+  }
+
+  /* ── Tables ──────────────────────────────────────────────────────────── */
+
+  :where([data-design="refined"]) .table {
+    font-size: 0.8125rem;
+  }
+
+  :where([data-design="refined"])
+    .table
+    :where(thead tr, tbody tr:not(:last-child), tbody tr:first-child:last-child) {
+    border-bottom-color: var(--rf-line);
+  }
+
+  :where([data-design="refined"]) .table thead th {
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--rf-muted);
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  :where([data-design="refined"]) .table :where(th, td) {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+
+  :where([data-design="refined"]) .table-zebra tbody tr:nth-child(even) {
+    background-color: color-mix(in oklab, oklch(var(--bc)) 3%, transparent);
+  }
+
+  :where([data-design="refined"]) .table tr.hover:hover,
+  :where([data-design="refined"]) .table tr.hover:nth-child(even):hover {
+    background-color: var(--rf-hover);
+  }
+
+  /* ── Tabs ────────────────────────────────────────────────────────────── */
+
+  /* Boxed tabs become a segmented control on the page's own surface. */
+  :where([data-design="refined"]) .tabs-boxed {
+    gap: 0.125rem;
+    padding: 0.25rem;
+    border: 1px solid var(--rf-line);
+    border-radius: calc(var(--rounded-btn) + 0.125rem);
+    background-color: oklch(var(--b2));
+  }
+
+  :where([data-design="refined"]) .tabs-boxed .tab {
+    height: 2rem;
+    border-radius: var(--rounded-btn);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--rf-muted);
+    transition:
+      color var(--rf-in) var(--rf-ease),
+      background-color var(--rf-in) var(--rf-ease);
+  }
+
+  :where([data-design="refined"]) .tabs-boxed .tab:hover {
+    color: oklch(var(--bc));
+  }
+
+  :where([data-design="refined"]) .tabs-boxed :is(.tab-active, [aria-selected="true"]):not(.tab-disabled):not([disabled]) {
+    background-color: oklch(var(--b1));
+    color: oklch(var(--bc));
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 0.12),
+      0 0 0 1px var(--rf-line);
+  }
+
+  /* Bordered tabs: a quiet row with one bar under the open tab. */
+  :where([data-design="refined"]) .tabs-bordered {
+    box-shadow: inset 0 -1px 0 var(--rf-line);
+  }
+
+  :where([data-design="refined"]) .tabs-bordered .tab {
+    height: 2.5rem;
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--rf-muted);
+    border-bottom-width: 2px;
+    border-color: transparent;
+    transition: color var(--rf-in) var(--rf-ease);
+  }
+
+  :where([data-design="refined"]) .tabs-bordered .tab:hover {
+    color: oklch(var(--bc));
+  }
+
+  :where([data-design="refined"]) .tabs-bordered :is(.tab-active, [aria-selected="true"]):not(.tab-disabled):not([disabled]) {
+    color: oklch(var(--bc));
+    border-color: oklch(var(--p));
+  }
+
+  /* ── Badges, toggles, alerts ─────────────────────────────────────────── */
+
+  :where([data-design="refined"]) .badge {
+    height: 1.375rem;
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    border-color: var(--rf-line);
+  }
+
+  :where([data-design="refined"]) .badge-sm {
+    height: 1.125rem;
+    font-size: 0.6875rem;
+  }
+
+  :where([data-design="refined"]) .badge-ghost {
+    background-color: var(--rf-hover);
+    border-color: var(--rf-line);
+  }
+
+  :where([data-design="refined"]) .badge-outline {
+    border-color: var(--rf-line-strong);
+  }
+
+  :where([data-design="refined"]) .alert {
+    border-radius: var(--rounded-box);
+    border: 1px solid var(--rf-line);
+    font-size: 0.8125rem;
+  }
+
+  :where([data-design="refined"]) .progress {
+    height: 0.375rem;
+  }
+
+  /* ── Refined shell (src/components/refined/) ─────────────────────────── */
+
+  .rf-canvas {
+    background-color: oklch(var(--b1));
+  }
+
+  @media (min-width: 768px) {
+    .rf-canvas {
+      border: 1px solid var(--rf-line);
+      border-radius: var(--rounded-box);
+      box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+    }
+  }
+
+  .rf-wrap {
+    width: 100%;
+    max-width: 90rem;
+    margin-left: auto;
+    margin-right: auto;
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+
+  @media (min-width: 768px) {
+    .rf-wrap {
+      padding-left: 2rem;
+      padding-right: 2rem;
+    }
+  }
+
+  .rf-nav-link {
+    position: relative;
+    display: flex;
+    height: 2.125rem;
+    align-items: center;
+    gap: 0.625rem;
+    border-radius: var(--rounded-btn);
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--rf-muted);
+    transition:
+      color var(--rf-in) var(--rf-ease),
+      background-color var(--rf-in) var(--rf-ease);
+  }
+
+  .rf-nav-link:hover {
+    background-color: var(--rf-hover);
+    color: oklch(var(--bc));
+  }
+
+  .rf-nav-link[aria-current="page"] {
+    background-color: var(--rf-active);
+    color: oklch(var(--bc));
+  }
+
+  /* A short bar in the theme's primary marks the current page. */
+  .rf-nav-link[aria-current="page"]::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0.5rem;
+    bottom: 0.5rem;
+    width: 3px;
+    border-radius: 9999px;
+    background-color: oklch(var(--p));
+  }
+
+  .rf-nav-link svg {
+    transition: transform var(--rf-in) var(--rf-ease);
+  }
+
+  .rf-nav-label {
+    padding: 0 0.75rem 0.375rem;
+    font-size: 0.6875rem;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: color-mix(in oklab, oklch(var(--bc)) 45%, transparent);
+  }
+
+  .rf-muted {
+    color: var(--rf-muted);
+  }
+
+  /* ── Shared page blocks, when refined ────────────────────────────────── */
+  /* These hooks (ui-*) sit on the dashboard's cards in both designs; only
+     the refined design gives them rules. */
+
+  [data-design="refined"] .ui-section {
+    border-color: var(--rf-line);
+  }
+
+  [data-design="refined"] .ui-section-head {
+    padding: 1rem 1.25rem 0.875rem;
+  }
+
+  [data-design="refined"] .ui-section-head h2 {
+    font-size: 0.875rem;
+    letter-spacing: -0.005em;
+  }
+
+  [data-design="refined"] .ui-stat {
+    padding: 1.125rem 1.25rem;
+    border-color: var(--rf-line);
+  }
+
+  [data-design="refined"] .ui-stat-label {
+    font-size: 0.8125rem;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  [data-design="refined"] .ui-stat-value {
+    margin-top: 0.875rem;
+    font-size: 1.75rem;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  [data-design="refined"] .ui-icon-tile {
+    border-radius: 0.5rem;
+  }
+
+  [data-design="refined"] .ui-icon-tile.size-12 {
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 0.625rem;
+  }
+
+  /* A row that links somewhere answers the pointer. */
+  [data-design="refined"] .ui-link-row {
+    transition:
+      background-color var(--rf-in) var(--rf-ease),
+      transform var(--rf-out) var(--rf-ease);
+  }
+
+  [data-design="refined"] .ui-link-row:hover {
+    background-color: var(--rf-hover);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    [data-design="refined"] .ui-link-row:hover {
+      transform: translateY(-1px);
+      transition-duration: var(--rf-in);
+    }
+  }
+
+  /* Login and setup cards. */
+  [data-design="refined"] .ui-auth-card {
+    border: 1px solid var(--rf-line);
+    box-shadow: 0 24px 48px -24px rgb(0 0 0 / 0.35);
+  }
+}
+
+/* Under reduced motion nothing steps, sinks or slides; colors still change.
+   Only this design's own transforms are cancelled: floating menus position
+   themselves with a transform and must keep it. */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-design="refined"] .btn,
+  :root[data-design="refined"] .ui-link-row,
+  :root[data-design="refined"] .rf-nav-link svg {
+    transform: none !important;
+  }
+}

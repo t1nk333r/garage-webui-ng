@@ -8,9 +8,11 @@ import Button from "../ui/button";
 type Props = {
   className?: string;
   size?: "xs" | "sm" | "md" | "lg";
+  /** Only the icon shows; the name stays for assistive technology. */
+  iconOnly?: boolean;
 };
 
-const LogoutButton = ({ className = "flex-1", size }: Props) => {
+const LogoutButton = ({ className = "flex-1", size, iconOnly }: Props) => {
   const logout = useMutation({
     mutationFn: () => api.post("/auth/logout"),
     onSuccess: () => {
@@ -27,8 +29,10 @@ const LogoutButton = ({ className = "flex-1", size }: Props) => {
       size={size}
       icon={LogOut}
       onClick={() => logout.mutate()}
+      aria-label={iconOnly ? "Logout" : undefined}
+      title={iconOnly ? "Logout" : undefined}
     >
-      Logout
+      {iconOnly ? null : "Logout"}
     </Button>
   );
 };

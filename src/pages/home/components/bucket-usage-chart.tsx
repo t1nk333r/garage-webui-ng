@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import { Cell, Pie, PieChart } from "recharts";
 import { useStore } from "zustand";
 import { categoricalPalette, otherColor } from "../chart-colors";
+import { readThemePalette } from "../theme-palette";
 import { BucketUsage, formatShare, toUsageSlices, UsageSlice } from "../usage";
 
 const SIZE = 200;
@@ -19,8 +20,17 @@ type Props = {
 
 const BucketUsageChart = ({ data }: Props) => {
   const theme = useStore(appStore, (s) => s.theme);
+  const design = useStore(appStore, (s) => s.design);
   const mode = darkThemes.has(theme) ? "dark" : "light";
-  const palette = categoricalPalette[mode];
+  // The refined design draws the slices in the theme's own colors; the
+  // original keeps its fixed, validated categorical set.
+  const themePalette = useMemo(
+    () => (design === "refined" ? readThemePalette(theme) : null),
+    [design, theme]
+  );
+  const palette: readonly string[] =
+    themePalette?.series ?? categoricalPalette[mode];
+  const other = themePalette?.other ?? otherColor[mode];
   const [active, setActive] = useState<number | null>(null);
 
   const slices = useMemo(
@@ -39,7 +49,7 @@ const BucketUsageChart = ({ data }: Props) => {
   // Colors follow a slice's rank in size order, which is stable for a given
   // dataset; "Other" always takes the neutral.
   const colorOf = (slice: UsageSlice, index: number) =>
-    slice.isOther ? otherColor[mode] : palette[index];
+    slice.isOther ? other : palette[index];
   const total = slices.reduce((sum, s) => sum + s.size, 0);
   const focus = active === null ? null : slices[active];
   const dimmed = (index: number) => active !== null && active !== index;

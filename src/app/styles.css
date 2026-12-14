@@ -1,3 +1,6 @@
+/* Inlined before Tailwind runs, so its @layer rules join the layers below. */
+@import "./refined.css";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;

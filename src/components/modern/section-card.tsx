@@ -23,11 +23,11 @@ const SectionCard = ({
 }: Props) => (
   <section
     className={cn(
-      "rounded-box border border-base-300 bg-base-100 min-w-0",
+      "ui-section rounded-box border border-base-300 bg-base-100 min-w-0",
       className
     )}
   >
-    <header className="flex items-start justify-between gap-3 border-b border-base-300 px-5 py-3">
+    <header className="ui-section-head flex items-start justify-between gap-3 border-b border-base-300 px-5 py-3">
       <div className="min-w-0">
         <h2 className="text-[15px] font-semibold">{title}</h2>
         {description ? (
@@ -36,7 +36,7 @@ const SectionCard = ({
       </div>
       {action}
     </header>
-    <div className={cn("px-5 py-5", bodyClassName)}>{children}</div>
+    <div className={cn("ui-section-body px-5 py-5", bodyClassName)}>{children}</div>
   </section>
 );
 
