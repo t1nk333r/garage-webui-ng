@@ -13,6 +13,9 @@ export type User = {
   createdAt: string;
   updatedAt: string;
   lastLogin: string | null;
+  // Whether the account is linked to a single sign-on identity. The identity
+  // itself never leaves the server.
+  oidcLinked: boolean;
 };
 
 /** The two roles the server accepts (`store.RoleAdmin` / `store.RoleViewer`). */

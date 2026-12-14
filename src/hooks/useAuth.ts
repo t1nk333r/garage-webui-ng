@@ -9,6 +9,9 @@ type AuthResponse = {
   // True when the deployment has no users yet, so the first administrator
   // still has to be created.
   needsSetup: boolean;
+  // Single sign-on (backend/router/oidc.go). Off unless the server has
+  // OIDC_ISSUER set; `name` is what the login button calls the provider.
+  oidc?: { enabled: boolean; name?: string };
 };
 
 export const useAuth = () => {
@@ -27,6 +30,10 @@ export const useAuth = () => {
     needsSetup: data?.needsSetup ?? false,
     username: data?.username,
     role,
+    oidc: {
+      enabled: data?.oidc?.enabled ?? false,
+      name: data?.oidc?.name || "single sign-on",
+    },
     // Everyone except a viewer may write. The server is authoritative — this
     // only decides what the UI bothers to render.
     canWrite: role !== "viewer",

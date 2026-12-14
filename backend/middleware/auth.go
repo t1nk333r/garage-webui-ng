@@ -108,6 +108,15 @@ func isPublicPath(r *http.Request) bool {
 		return true
 	case r.Method == http.MethodPost && r.URL.Path == "/setup":
 		return true
+
+	// Single sign-on (router/oidc.go): the start of a sign-in and the
+	// provider's redirect back. Both come from a browser with no session yet;
+	// the callback trusts nothing it is sent until the state, the PKCE
+	// exchange, the ID token signature and the nonce all check out.
+	case r.Method == http.MethodGet && r.URL.Path == "/auth/oidc/login":
+		return true
+	case r.Method == http.MethodGet && r.URL.Path == "/auth/oidc/callback":
+		return true
 	}
 	return false
 }

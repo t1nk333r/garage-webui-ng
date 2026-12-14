@@ -75,6 +75,14 @@ func main() {
 	// every self-update path must refuse to run rather than skip verification.
 	router.ReleasePublicKey = ReleasePublicKey()
 
+	// Single sign-on is optional, but a half-set configuration cannot work,
+	// so it stops startup rather than leaving a login button that fails.
+	if name, err := router.CheckOIDCConfig(); err != nil {
+		log.Fatalf("single sign-on: %v", err)
+	} else if name != "" {
+		log.Printf("Single sign-on enabled (%s).", name)
+	}
+
 	if err := utils.Garage.LoadConfig(); err != nil {
 		log.Printf("Cannot load garage config: %v", err)
 	}

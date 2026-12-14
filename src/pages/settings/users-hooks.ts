@@ -90,6 +90,20 @@ export const useDeleteUser = (
   });
 };
 
+/**
+ * Removes an account's single sign-on link, so its next sign-in through the
+ * provider links afresh by username.
+ */
+export const useUnlinkOidc = (
+  options?: UseMutationOptions<User, Error, number>
+) => {
+  const invalidate = useInvalidateUsers();
+  return useMutation<User, Error, number>({
+    mutationFn: (id) => api.delete<User>(`/admin/users/${id}/oidc`),
+    ...withInvalidate(invalidate, options),
+  });
+};
+
 export type ResetPasswordPayload = {
   id: number;
   newPassword: string;

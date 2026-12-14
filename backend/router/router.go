@@ -16,6 +16,12 @@ func HandleApiRouter() *http.ServeMux {
 	router.HandleFunc("GET /auth/status", auth.GetStatus)
 	router.HandleFunc("POST /auth/change-password", auth.ChangePassword)
 
+	// Single sign-on (oidc.go). Both are GETs a signed-out browser makes, so
+	// isPublicPath lets them through; they 404 unless OIDC_ISSUER is set.
+	sso := &OIDC{}
+	router.HandleFunc("GET /auth/oidc/login", sso.Login)
+	router.HandleFunc("GET /auth/oidc/callback", sso.Callback)
+
 	// First-run wizard. Registered on the inner router — not on mux — so both
 	// routes still pass through AuditLog and AuthMiddleware; the middleware's
 	// isPublicPath allowlist is what lets them through without a session, and
@@ -34,6 +40,7 @@ func HandleApiRouter() *http.ServeMux {
 	router.HandleFunc("PATCH /admin/users/{id}", adminUsers.Update)
 	router.HandleFunc("DELETE /admin/users/{id}", adminUsers.Delete)
 	router.HandleFunc("POST /admin/users/{id}/reset-password", adminUsers.ResetPassword)
+	router.HandleFunc("DELETE /admin/users/{id}/oidc", adminUsers.UnlinkOIDC)
 
 	config := &Config{}
 	router.HandleFunc("GET /config", config.GetAll)
