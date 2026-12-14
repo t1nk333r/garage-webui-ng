@@ -3,53 +3,10 @@ import { useConfig } from "@/hooks/useConfig";
 import { PROJECT_URL } from "@/lib/consts";
 import { cn } from "@/lib/utils";
 import { useNodeInfo } from "@/pages/cluster/hooks";
-import {
-  ArchiveIcon,
-  BookOpen,
-  Github,
-  HardDrive,
-  KeySquare,
-  LayoutDashboard,
-  LucideIcon,
-  Settings,
-} from "lucide-react";
+import { BookOpen, Github } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import LogoutButton from "../containers/logout-button";
-
-type NavItem = {
-  title: string;
-  path: string;
-  icon: LucideIcon;
-  exact?: boolean;
-};
-
-type NavGroup = {
-  label?: string;
-  items: NavItem[];
-};
-
-const navGroups: NavGroup[] = [
-  {
-    items: [
-      { title: "Dashboard", path: "/", icon: LayoutDashboard, exact: true },
-    ],
-  },
-  {
-    label: "Storage",
-    items: [
-      { title: "Buckets", path: "/buckets", icon: ArchiveIcon },
-      { title: "Access keys", path: "/keys", icon: KeySquare },
-    ],
-  },
-  {
-    label: "Cluster",
-    items: [{ title: "Cluster", path: "/cluster", icon: HardDrive }],
-  },
-  {
-    label: "System",
-    items: [{ title: "Settings", path: "/settings", icon: Settings }],
-  },
-];
+import { isNavItemActive, navGroups } from "./nav";
 
 const footerLink =
   "inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-base-content/60 transition-colors hover:bg-base-300 hover:text-base-content";
@@ -58,11 +15,6 @@ const ModernSidebar = () => {
   const { pathname } = useLocation();
   const { data: config } = useConfig();
   const { data: node } = useNodeInfo();
-
-  const isActive = (item: NavItem) =>
-    item.exact
-      ? pathname === item.path
-      : pathname === item.path || pathname.startsWith(item.path + "/");
 
   return (
     <aside className="flex h-full w-[80%] max-w-72 flex-col border-r border-base-300 bg-base-200 md:w-64">
@@ -89,7 +41,7 @@ const ModernSidebar = () => {
             ) : null}
             <ul className="space-y-0.5">
               {group.items.map((item) => {
-                const active = isActive(item);
+                const active = isNavItemActive(item, pathname);
                 return (
                   <li key={item.path}>
                     <Link

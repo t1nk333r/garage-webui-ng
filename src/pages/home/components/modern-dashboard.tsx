@@ -23,6 +23,9 @@ import { useNodesHealth } from "../hooks";
 import { formatShare } from "../usage";
 import BucketUsageChart from "./bucket-usage-chart";
 import MetricsPanel from "./metrics-panel";
+import RefinedMetricsPanel from "./refined-metrics-panel";
+import appStore from "@/stores/app-store";
+import { useStore } from "zustand";
 
 // Breakdown rows shown before "Show all".
 const BREAKDOWN_ROWS = 5;
@@ -64,6 +67,7 @@ type UsageRow = {
 };
 
 const ModernDashboard = () => {
+  const design = useStore(appStore, (s) => s.design);
   const healthQuery = useNodesHealth();
   const bucketsQuery = useBuckets();
   const health = healthQuery.data;
@@ -259,7 +263,7 @@ const ModernDashboard = () => {
                   <li key={bucket.id}>
                     <Link
                       to={`/buckets/${bucket.id}`}
-                      className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-base-200"
+                      className="ui-link-row -mx-2 flex items-center gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-base-200"
                     >
                       <IconTile icon={ArchiveIcon} tone="primary" size="md" />
                       <div className="min-w-0 flex-1">
@@ -298,7 +302,11 @@ const ModernDashboard = () => {
         </div>
       </div>
 
-      <MetricsPanel className="mt-0 md:mt-0 border border-base-300 p-5 md:p-5" />
+      {design === "refined" ? (
+        <RefinedMetricsPanel />
+      ) : (
+        <MetricsPanel className="mt-0 md:mt-0 border border-base-300 p-5 md:p-5" />
+      )}
     </div>
   );
 };
@@ -343,16 +351,16 @@ type StatCardProps = {
 };
 
 const StatCard = ({ label, value, valueTitle, sub, icon, tone }: StatCardProps) => (
-  <div className="rounded-box border border-base-300 bg-base-100 p-4">
+  <div className="ui-stat rounded-box border border-base-300 bg-base-100 p-4">
     <div className="flex items-start justify-between gap-3">
-      <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-base-content/60">
+      <span className="ui-stat-label text-[11px] font-medium uppercase tracking-[0.08em] text-base-content/60">
         {label}
       </span>
       <IconTile icon={icon} tone={tone} size="sm" />
     </div>
     <p
       title={valueTitle}
-      className="mt-2 truncate text-[26px] font-semibold leading-none tracking-tight"
+      className="ui-stat-value mt-2 truncate text-[26px] font-semibold leading-none tracking-tight"
     >
       {value}
     </p>

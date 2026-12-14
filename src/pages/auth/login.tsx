@@ -15,7 +15,7 @@ export default function LoginPage() {
 
   return (
     <form onSubmit={form.handleSubmit((v) => login.mutate(v))}>
-      <Card className="w-full max-w-md" bordered>
+      <Card className="ui-auth-card w-full max-w-md" bordered>
         <Card.Body>
           <Card.Title tag="h2">Login</Card.Title>
           <p className="text-base-content/60">

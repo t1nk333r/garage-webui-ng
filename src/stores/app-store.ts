@@ -1,13 +1,16 @@
+import { DEFAULT_DESIGN, Design, designs } from "@/app/designs";
 import { DEFAULT_THEME, Themes, themes } from "@/app/themes";
 import { createStore } from "zustand";
 import { persist } from "zustand/middleware";
 
 type AppState = {
   theme: Themes;
+  design: Design;
 };
 
 const initialState: AppState = {
   theme: DEFAULT_THEME,
+  design: DEFAULT_DESIGN,
 };
 
 /**
@@ -18,7 +21,8 @@ const initialState: AppState = {
  * deliberate choice. It is moved to the new default; any other stored theme
  * was picked by hand and is kept. Version 1 also stored `uiStyle`, the choice
  * between the modern and classic layouts; the classic layout is gone, so it is
- * dropped. Unknown values fall back to the defaults.
+ * dropped. Version 3 added `design`; a state from before it has never chosen
+ * one and gets the default. Unknown values fall back to the defaults.
  */
 export const migrateAppState = (
   persisted: unknown,
@@ -33,13 +37,17 @@ export const migrateAppState = (
     theme = DEFAULT_THEME;
   }
 
-  return { theme };
+  const design = designs.includes(state.design as Design)
+    ? (state.design as Design)
+    : DEFAULT_DESIGN;
+
+  return { theme, design };
 };
 
 const store = createStore(
   persist<AppState>(() => initialState, {
     name: "appdata",
-    version: 2,
+    version: 3,
     migrate: migrateAppState,
   })
 );
@@ -47,6 +55,7 @@ const store = createStore(
 const appStore = {
   ...store,
   setTheme: (theme: AppState["theme"]) => store.setState({ theme }),
+  setDesign: (design: AppState["design"]) => store.setState({ design }),
 };
 
 export default appStore;

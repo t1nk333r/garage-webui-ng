@@ -1,3 +1,4 @@
+import { designInfo, designs } from "@/app/designs";
 import { themeLabel, themes } from "@/app/themes";
 import Menu, { MenuItem } from "@/components/ui/menu";
 import { cn } from "@/lib/utils";
@@ -10,9 +11,10 @@ const CheckSlot = ({ checked }: { checked: boolean }) => (
   <Check size={16} aria-hidden="true" className={cn(!checked && "invisible")} />
 );
 
-/** Theme picker for the top bar. */
+/** Design and theme picker for the top bar. */
 const AppearanceMenu = () => {
   const theme = useStore(appStore, (s) => s.theme);
+  const design = useStore(appStore, (s) => s.design);
 
   return (
     <Menu
@@ -22,6 +24,19 @@ const AppearanceMenu = () => {
       trigger={<Palette size={18} />}
       className="max-h-[500px] flex-nowrap overflow-y-auto"
     >
+      <li role="none" className="menu-title">
+        Design
+      </li>
+      {designs.map((name) => (
+        <MenuItem
+          key={name}
+          checked={design === name}
+          onClick={() => appStore.setDesign(name)}
+        >
+          <CheckSlot checked={design === name} />
+          {designInfo[name].label}
+        </MenuItem>
+      ))}
       <li role="none" className="menu-title">
         Theme
       </li>

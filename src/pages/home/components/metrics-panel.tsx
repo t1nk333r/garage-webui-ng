@@ -8,37 +8,14 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { cn, readableBytes } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { useClusterMetrics } from "../hooks";
-import { ClusterMetrics } from "../types";
-
-// One in-memory history point: the poll timestamp plus every curated metric
-// value at that poll. This is the chart source — it lives only in browser
-// memory for as long as the page is open (the backend is stateless and keeps
-// no history of its own), and resets on unmount by design.
-type HistoryEntry = { t: number } & ClusterMetrics;
-
-const MAX_HISTORY = 30;
-
-// Friendlier labels for the backend's curated metric families (see
-// curatedMetrics in backend/router/metrics.go). If that list ever changes,
-// an unrecognized key still renders with a mechanically formatted label
-// instead of being dropped.
-const METRIC_LABELS: Record<string, string> = {
-  api_s3_request_counter: "S3 requests",
-  api_s3_error_counter: "S3 errors",
-  block_bytes_read: "Block bytes read",
-  block_bytes_written: "Block bytes written",
-};
-
-const isBytesMetric = (key: string) => key.startsWith("block_bytes_");
-
-const formatMetricLabel = (key: string) =>
-  METRIC_LABELS[key] ??
-  key.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
-
-const formatMetricValue = (key: string, value: number) =>
-  isBytesMetric(key) ? readableBytes(value) : value.toLocaleString();
+import {
+  formatMetricLabel,
+  formatMetricValue,
+  HistoryEntry,
+  MAX_HISTORY,
+} from "../metrics";
 
 const MetricsPanel = ({ className }: { className?: string }) => {
   const { data, error, isLoading } = useClusterMetrics();
