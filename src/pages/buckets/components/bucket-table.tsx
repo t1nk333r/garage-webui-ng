@@ -65,7 +65,7 @@ const BucketTable = ({ items, isLoading, error, onRetry, isFiltered }: Props) =>
           <tr className="border-base-300">
             {header("name", "Name")}
             {header("objects", "Objects", "hidden sm:table-cell")}
-            {header("size", "Size")}
+            {header("size", "Size", "hidden sm:table-cell")}
             {header("created", "Created", "hidden lg:table-cell")}
             <th className="w-px">
               <span className="sr-only">Actions</span>
@@ -107,6 +107,33 @@ const BucketTable = ({ items, isLoading, error, onRetry, isFiltered }: Props) =>
               const websiteUrl = bucket.websiteAccess
                 ? getBucketWebsiteBaseUrl(bucket.globalAliases?.[0] ?? "", config)
                 : null;
+              // Beside the name from sm up; on a phone it moves to the line
+              // under the name, where it no longer squeezes the name out.
+              const websiteBadge = (className: string) =>
+                bucket.websiteAccess ? (
+                  websiteUrl ? (
+                    <a
+                      href={websiteUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={stop}
+                      className={cn(
+                        "badge badge-ghost badge-sm shrink-0 gap-1 hover:underline",
+                        className
+                      )}
+                    >
+                      <Globe size={12} />
+                      Website
+                    </a>
+                  ) : (
+                    <span
+                      className={cn("badge badge-ghost badge-sm shrink-0 gap-1", className)}
+                    >
+                      <Globe size={12} />
+                      Website
+                    </span>
+                  )
+                ) : null;
 
               return (
                 <tr
@@ -132,31 +159,21 @@ const BucketTable = ({ items, isLoading, error, onRetry, isFiltered }: Props) =>
                             : "(no alias)"}
                         </Link>
                         <p
-                          className="truncate font-mono text-xs text-base-content/50"
+                          className="hidden truncate font-mono text-xs text-base-content/50 sm:block"
                           title={bucket.id}
                         >
                           {bucket.id.slice(0, 16)}…
                         </p>
-                      </div>
-                      {bucket.websiteAccess ? (
-                        websiteUrl ? (
-                          <a
-                            href={websiteUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            onClick={stop}
-                            className="badge badge-ghost badge-sm shrink-0 gap-1 hover:underline"
-                          >
-                            <Globe size={12} />
-                            Website
-                          </a>
-                        ) : (
-                          <span className="badge badge-ghost badge-sm shrink-0 gap-1">
-                            <Globe size={12} />
-                            Website
+                        {/* On a phone the size column is hidden; the size
+                            takes the ID's line instead. */}
+                        <p className="flex items-center gap-2 text-xs text-base-content/60 sm:hidden">
+                          <span className="whitespace-nowrap tabular-nums">
+                            {readableBytes(bucket.bytes)}
                           </span>
-                        )
-                      ) : null}
+                          {websiteBadge("")}
+                        </p>
+                      </div>
+                      {websiteBadge("hidden sm:inline-flex")}
                     </div>
                   </td>
                   <td
@@ -165,7 +182,7 @@ const BucketTable = ({ items, isLoading, error, onRetry, isFiltered }: Props) =>
                   >
                     {formatCount(bucket.objects)}
                   </td>
-                  <td className="whitespace-nowrap tabular-nums">
+                  <td className="hidden whitespace-nowrap tabular-nums sm:table-cell">
                     {readableBytes(bucket.bytes)}
                   </td>
                   <td className="hidden whitespace-nowrap lg:table-cell">

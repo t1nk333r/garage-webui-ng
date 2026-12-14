@@ -65,7 +65,7 @@ const ObjectListNavigator = ({
         ))}
       </div>
 
-      <div className="order-2 flex flex-row items-center flex-1 md:order-3 md:flex-initial justify-end">
+      <div className="order-2 flex flex-row items-center flex-1 max-md:min-w-[12rem] md:order-3 md:flex-initial justify-end">
         {actions}
       </div>
     </div>

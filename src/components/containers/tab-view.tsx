@@ -42,7 +42,7 @@ const TabView = ({
       <div className="flex flex-row items-stretch overflow-x-auto">
         <Tabs
           variant={variant}
-          className={cn("w-auto inline-flex flex-row items-stretch", className)}
+          className={cn("w-auto inline-flex shrink-0 flex-row items-stretch", className)}
         >
           {tabs.map(({ icon: Icon, ...tab }) => (
             <Tabs.Tab
@@ -57,7 +57,7 @@ const TabView = ({
               }}
             >
               {Icon ? <Icon size={20} /> : null}
-              <span>{tab.title || tab.name}</span>
+              <span className="whitespace-nowrap">{tab.title || tab.name}</span>
             </Tabs.Tab>
           ))}
         </Tabs>

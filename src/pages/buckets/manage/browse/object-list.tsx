@@ -138,7 +138,12 @@ const ObjectList = ({
         </p>
       )}
 
-      <Table>
+      {/* Below sm the Size and Last modified columns (3rd and 4th) are
+          hidden and shown under each name instead, so the name keeps the
+          width. Hiding by position needs every row to have its cells in the
+          same order, which is why folder rows use two empty cells rather than
+          one spanning both. */}
+      <Table className="max-sm:[&_tr>*:nth-child(3)]:hidden max-sm:[&_tr>*:nth-child(4)]:hidden">
         <Table.Head>
           <span>
             <Checkbox
@@ -208,7 +213,8 @@ const ObjectList = ({
                     .pop()}
                 </span>
               </td>
-              <td colSpan={2} />
+              <td />
+              <td />
               <ObjectActions object={{ objectKey: prefix, url: "" }} />
             </tr>
           ))}
@@ -244,15 +250,28 @@ const ObjectList = ({
                 >
                   <span className="flex items-center font-normal w-full min-w-0">
                     <FilePreview objectKey={object.objectKey} />
-                    <span className="truncate min-w-0">{filename}</span>
-                    {ext && (
-                      <span className="text-base-content/60 shrink-0">{ext}</span>
-                    )}
-                    {isPublic && (
-                      <span className="badge badge-ghost badge-sm ml-2 shrink-0">
-                        Public
+                    <span className="flex min-w-0 flex-col">
+                      <span className="flex items-center min-w-0" data-object-name>
+                        <span className="truncate min-w-0">{filename}</span>
+                        {ext && (
+                          <span className="text-base-content/60 shrink-0">{ext}</span>
+                        )}
+                        {isPublic && (
+                          <span className="badge badge-ghost badge-sm ml-2 shrink-0 max-sm:hidden">
+                            Public
+                          </span>
+                        )}
                       </span>
-                    )}
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-base-content/60 sm:hidden">
+                        <span className="truncate">
+                          {readableBytes(object.size)} ·{" "}
+                          {dayjs(object.lastModified).fromNow()}
+                        </span>
+                        {isPublic && (
+                          <span className="badge badge-ghost badge-xs shrink-0">Public</span>
+                        )}
+                      </span>
+                    </span>
                   </span>
                 </td>
                 <td className="whitespace-nowrap">
