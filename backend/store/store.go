@@ -138,6 +138,15 @@ var migrations = []string{
 		updated_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
 		last_login    TIMESTAMP
 	)`,
+
+	// 2 — single sign-on link (router/oidc.go). Holds "<issuer>#<sub>" for an
+	// account that has signed in through an OpenID Connect provider such as
+	// Pocket ID; NULL for one that never has.
+	`ALTER TABLE users ADD COLUMN oidc_subject TEXT`,
+
+	// 3 — one provider identity can belong to one account only. Partial, so
+	// the many unlinked rows (NULL) do not collide with each other.
+	`CREATE UNIQUE INDEX users_oidc_subject ON users (oidc_subject) WHERE oidc_subject IS NOT NULL`,
 }
 
 // migrate applies every migration newer than the recorded schema version,

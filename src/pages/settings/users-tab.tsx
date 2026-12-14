@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   ShieldOff,
   Trash,
+  Unlink,
   UserCheck,
   UserX,
 } from "lucide-react";
@@ -23,6 +24,7 @@ import {
   useCreateUser,
   useDeleteUser,
   useResetPassword,
+  useUnlinkOidc,
   useUpdateUser,
   useUsers,
 } from "./users-hooks";
@@ -115,6 +117,11 @@ const UsersTab = () => {
     onError: handleError,
   });
 
+  const unlinkOidc = useUnlinkOidc({
+    onSuccess: (user) => toast.success(`Removed the ${auth.oidc.name} link of ${user.username}`),
+    onError: handleError,
+  });
+
   const resetPassword = useResetPassword({
     onSuccess: () => {
       resetDialog.onClose();
@@ -164,6 +171,16 @@ const UsersTab = () => {
       )
     ) {
       deleteUser.mutate(user.id);
+    }
+  };
+
+  const onUnlink = (user: User) => {
+    if (
+      window.confirm(
+        `Remove the ${auth.oidc.name} link of "${user.username}"? Their next ${auth.oidc.name} sign-in links again by username.`
+      )
+    ) {
+      unlinkOidc.mutate(user.id);
     }
   };
 
@@ -242,10 +259,19 @@ const UsersTab = () => {
                     </Badge>
                   </span>
 
-                  <span>
+                  <span className="flex flex-wrap items-center gap-1">
                     <Badge color={user.disabled ? "warning" : "success"}>
                       {user.disabled ? "Disabled" : "Active"}
                     </Badge>
+                    {user.oidcLinked ? (
+                      <Badge
+                        color="ghost"
+                        title={`Signs in with ${auth.oidc.name}`}
+                        className="whitespace-nowrap"
+                      >
+                        {auth.oidc.name}
+                      </Badge>
+                    ) : null}
                   </span>
 
                   <span className="whitespace-nowrap">
@@ -307,6 +333,12 @@ const UsersTab = () => {
                       >
                         {user.disabled ? "Enable" : "Disable"}
                       </MenuItem>
+
+                      {user.oidcLinked ? (
+                        <MenuItem icon={Unlink} onClick={() => onUnlink(user)}>
+                          Remove {auth.oidc.name} link
+                        </MenuItem>
+                      ) : null}
 
                       <MenuItem
                         icon={Trash}

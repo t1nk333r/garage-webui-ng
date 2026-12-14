@@ -314,6 +314,11 @@ func TestIsPublicPath(t *testing.T) {
 		{"setup with the wrong method", http.MethodGet, "/setup", false},
 		{"prefix must not match", http.MethodGet, "/auth/status/../buckets", false},
 		{"setup subpath must not match", http.MethodPost, "/setup/anything", false},
+		{"single sign-on start", http.MethodGet, "/auth/oidc/login", true},
+		{"single sign-on callback", http.MethodGet, "/auth/oidc/callback", true},
+		{"single sign-on callback with the wrong method", http.MethodPost, "/auth/oidc/callback", false},
+		{"single sign-on prefix must not match", http.MethodGet, "/auth/oidc/callback/../../buckets", false},
+		{"single sign-on parent is not public", http.MethodGet, "/auth/oidc", false},
 	}
 
 	for _, tt := range tests {

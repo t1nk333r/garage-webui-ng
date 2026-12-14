@@ -195,6 +195,7 @@ Garage WebUI-NG reads your `garage.toml`, and an environment variable overrides 
 | `SESSION_LIFETIME_HOURS` | `24` | Absolute session lifetime, counted from sign-in. |
 | `SESSION_IDLE_TIMEOUT_HOURS` | `2` | Sign out a session left untouched for this long. |
 | `TRUSTED_PROXY_HEADER` | *(unset)* | Name of a header, such as `X-Forwarded-For`, that carries the real client address. The rate limiters for login, setup and password change key on it. **Set it only when a reverse proxy you control is in front of this service and overwrites the header on every request.** On a directly exposed instance, or behind a proxy that passes the header through unchanged, a client could pick its own rate-limit bucket and get around the limiter. The app reads the last comma-separated entry, the one your proxy appended, never the first. |
+| `OIDC_ISSUER` | *(unset)* | Issuer URL of an OpenID Connect provider such as Pocket ID. Setting it adds a **Sign in with …** button beside password sign-in. It also needs `OIDC_CLIENT_ID` and `OIDC_REDIRECT_URL`; the other `OIDC_*` settings are optional. All of them are described in [docs/authentication.md §12](docs/authentication.md#12-single-sign-on-openid-connect). |
 | `AUTH_USER_PASS` | *(unset)* | Legacy. Comma-separated `user:bcrypt-hash` pairs. The app imports them once, on the first start against an empty database, and ignores the variable after that. |
 | `AUTH_USER_PASS_FILE` | *(unset)* | Path to a file holding the value. Takes precedence over the plain variable, and the trailing newline is ignored. |
 | `AUTH_VIEWER_USER_PASS` | *(unset)* | Legacy. Read-only viewer accounts, in the same format and with the same one-time import. |
@@ -364,7 +365,8 @@ repeat them, so the two cannot disagree.
 ## Security
 
 - **Secrets stay on the server.** `rpc_secret`, `admin_token` and `metrics_token` never reach the browser; `/api/config` returns a filtered subset.
-- **Authentication is mandatory.** There is no mode without it. Every API route needs a session except `GET /api/auth/status`, `GET /api/setup/status`, `POST /api/setup` and `POST /api/auth/login`.
+- **Authentication is mandatory.** There is no mode without it. Every API route needs a session except `GET /api/auth/status`, `GET /api/setup/status`, `POST /api/setup`, `POST /api/auth/login` and, with single sign-on on, the two `GET /api/auth/oidc/*` routes.
+- **Single sign-on.** Optional OpenID Connect sign-in uses the code flow with PKCE, state and nonce. It opens only accounts that already exist, links each to one provider identity, and never grants a role.
 - **Passwords.** The app hashes passwords with bcrypt at cost 10 and requires at least 10 characters. No endpoint returns a password or a password hash, and the app never logs one.
 - **Sessions.** Sessions are stored on the server. Cookies are `HttpOnly` and `SameSite=Lax`, and `Secure` when `SESSION_COOKIE_SECURE` is set. A session ends at its idle timeout or its absolute lifetime, whichever comes first, and the app renews the session token on every privilege change.
 - **CSRF protection.** Every state-changing request must carry a double-submit `X-CSRF-Token`, except login and first-run setup.
@@ -395,7 +397,8 @@ repeat them, so the two cannot disagree.
 - [ ] Historical metrics view
 - [ ] Roles and permissions beyond admin and viewer
 - [ ] Multi-factor authentication (TOTP)
-- [ ] OAuth, OIDC and LDAP sign-in
+- [x] Single sign-on through OpenID Connect (Pocket ID and others)
+- [ ] LDAP sign-in
 
 ## FAQ
 

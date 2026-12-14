@@ -20,6 +20,10 @@ Upgrading an existing deployment? Read [`UPGRADING.md`](UPGRADING.md) first.
 - Passwords are hashed with bcrypt at cost 10. No endpoint ever returns a
   password or a password hash. [§6.5](#65-no-endpoint-returns-a-password)
   explains how the code enforces that.
+- Single sign-on through an OpenID Connect provider, such as Pocket ID, is
+  optional and sits beside password sign-in, never in place of it. It only
+  opens accounts that already exist here. [§12](#12-single-sign-on-openid-connect)
+  covers it.
 
 The database is the only state this service owns. Everything else the UI shows
 is read live from your Garage cluster.
@@ -120,6 +124,13 @@ CREATE TABLE users (
     updated_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     last_login    TIMESTAMP
 );
+
+-- migration 2
+ALTER TABLE users ADD COLUMN oidc_subject TEXT;
+
+-- migration 3
+CREATE UNIQUE INDEX users_oidc_subject ON users (oidc_subject)
+    WHERE oidc_subject IS NOT NULL;
 ```
 
 Notes:
@@ -129,6 +140,9 @@ Notes:
 - `updated_at` records administrative changes to the account. A successful
   sign-in sets only `last_login` and leaves `updated_at` alone.
 - A disabled account keeps its row and its history, but it cannot sign in.
+- `oidc_subject` is the single sign-on identity an account is linked to, as
+  `<issuer>#<sub>`, or `NULL`. The partial unique index lets one identity
+  belong to one account only. See [§12](#12-single-sign-on-openid-connect).
 - The connection pool is capped at one connection. SQLite allows only one
   writer at a time, and this database holds a handful of rows. Sending every
   statement through one connection costs nothing and means a "database is
@@ -186,14 +200,16 @@ responses carry a plain-text message body and the status code listed below.
 
 ### 6.1 Public endpoints
 
-Exactly three routes are reachable without a session. The list uses exact
+Exactly five routes are reachable without a session. The list uses exact
 matches, never prefixes, and it is a security boundary.
 
 | Method | Path | Purpose |
 |---|---|---|
-| `GET` | `/api/auth/status` | Session state, and whether setup is still needed. |
+| `GET` | `/api/auth/status` | Session state, whether setup is still needed, and whether single sign-on is on. |
 | `GET` | `/api/setup/status` | Whether setup is still needed. |
 | `POST` | `/api/setup` | Create the first administrator, only while there are none. |
+| `GET` | `/api/auth/oidc/login` | Start a single sign-on. Answers `404` while it is off. |
+| `GET` | `/api/auth/oidc/callback` | Where the provider sends the browser back. Answers `404` while single sign-on is off. |
 
 `POST /api/auth/login` is registered ahead of the middleware chain, so it is
 also reachable without a session.
@@ -246,8 +262,23 @@ before authentication cannot become an authenticated one.
 | `GET /api/auth/status` | |
 |---|---|
 | Auth | none |
-| Success | `200` with `{"enabled": true, "authenticated": bool, "username": "...", "role": "...", "needsSetup": bool}` |
+| Success | `200` with `{"enabled": true, "authenticated": bool, "username": "...", "role": "...", "needsSetup": bool, "oidc": {"enabled": bool, "name": "..."}}`. `oidc.name` is `OIDC_PROVIDER_NAME` and is present only while single sign-on is on. |
 | Errors | `500` when the user count could not be read |
+
+| `GET /api/auth/oidc/login` | |
+|---|---|
+| Auth | none |
+| Request | no body; a browser navigation, not a `fetch` |
+| Success | `302` to the provider's authorization endpoint, with an `oidc_flow` cookie holding state, nonce and the PKCE verifier |
+| `302` to `/auth/login?error=…` | `provider_unreachable` (discovery failed) or `too_many_attempts` |
+| `404` | `single sign-on is not configured` |
+
+| `GET /api/auth/oidc/callback` | |
+|---|---|
+| Auth | none; the provider's redirect carries `code` and `state` |
+| Success | `302` to the UI root, signed in as the linked account |
+| `302` to `/auth/login?error=…` | one of the codes in [§12](#12-single-sign-on-openid-connect) |
+| `404` | `single sign-on is not configured` |
 
 `enabled` is always `true`, because authentication is mandatory. The field
 stays because the frontend still reads it. On an unauthenticated session,
@@ -291,12 +322,14 @@ A user object looks like this:
   "disabled": false,
   "createdAt": "2026-08-04T09:15:00Z",
   "updatedAt": "2026-08-04T09:15:00Z",
-  "lastLogin": "2026-08-04T10:02:11Z"
+  "lastLogin": "2026-08-04T10:02:11Z",
+  "oidcLinked": false
 }
 ```
 
-`lastLogin` is `null` for an account that has never signed in. The object has
-no password field of any kind.
+`lastLogin` is `null` for an account that has never signed in. `oidcLinked`
+says whether the account is linked to a single sign-on identity; the identity
+itself is never returned. The object has no password field of any kind.
 
 | `GET /api/admin/users` | |
 |---|---|
@@ -341,6 +374,19 @@ no password field of any kind.
 | `400` | `invalid user id`, `invalid request body`, `password is not acceptable: …` |
 | `404` | `user not found` |
 | Errors | `401`, `403`, `500` |
+
+| `DELETE /api/admin/users/{id}/oidc` | |
+|---|---|
+| CSRF | required |
+| Request | no body |
+| Success | `200` with the updated user object (`"oidcLinked": false`) |
+| `400` | `invalid user id` |
+| `404` | `user not found` |
+| Errors | `401`, `403`, `500` |
+
+Removing a single sign-on link lets the account link again, by username claim,
+on its next sign-in through the provider. Like a password reset, it does not
+end existing sessions.
 
 An administrator who resets another account's password does not need the old
 one. This is how an admin recovers a colleague who is locked out. A reset does
@@ -456,16 +502,18 @@ not relax `SameSite` or add permissive CORS to accommodate it.
 
 ### Rate limiting
 
-Three checks are rate-limited, each by its own limiter. A limiter records
+Four checks are rate-limited, each by its own limiter. A limiter records
 every request it lets through, successful or not. It refuses the next request
-for the same key with 429 while 10 recorded requests fall inside the last 60
-seconds. A refused request is not recorded.
+for the same key with 429 while its allowance (10, or 20 for single sign-on) of
+recorded requests fall inside the last 60 seconds. A refused request is not
+recorded.
 
 | Check | Keyed on | 429 message |
 |---|---|---|
 | `POST /api/auth/login` | the client address plus the username tried, lower-cased | `too many login attempts, try again later` |
 | `POST /api/setup` | the client address | `too many setup attempts, try again later` |
 | The current-password check in `POST /api/auth/change-password` | the username in the session | `too many attempts, try again later` |
+| `GET /api/auth/oidc/login` and `/callback`, sharing one allowance of 20 | the client address | none: a `302` to `/auth/login?error=too_many_attempts` |
 
 By default the client address is the peer address (`RemoteAddr`). The server
 does not trust `X-Forwarded-For` or similar headers by default, because
@@ -628,12 +676,112 @@ and API read as deliberate choices.
   would add a per-user secret and recovery codes in a new migration, plus a
   second step in the login handler between password verification and
   `Session.Renew`.
-- **OAuth, OIDC and LDAP.** Each would map an external identity onto a local
-  user row. The local account would still be what roles apply to, so roles, the
-  audit log and the lockout guards keep working unchanged. `password_hash`
-  would become optional for accounts that sign in elsewhere.
+- **Plain OAuth 2.0 and LDAP.** OpenID Connect exists
+  ([§12](#12-single-sign-on-openid-connect)); the others would map an external
+  identity onto a local user row the same way. Accounts that only sign in
+  elsewhere would also need `password_hash` to become optional.
+- **Creating accounts on first single sign-on.** Today an administrator creates
+  the account first. Creating it from the provider's claims would need a rule
+  for which role it gets.
+- **Signing out at the provider.** Signing out ends the session here only.
 - **Session revocation across restarts.** Sessions are stored in memory today.
   Storing them on disk would also make "sign out everywhere" possible.
+
+---
+
+## 12. Single sign-on (OpenID Connect)
+
+Users can sign in through an OpenID Connect provider, such as
+[Pocket ID](https://pocket-id.org/), Authelia, Authentik or Keycloak. It is
+off unless `OIDC_ISSUER` is set. When it is on, the login page shows a
+**Sign in with …** button below the password form.
+
+### How it works
+
+- Password sign-in stays. The provider can be down, and an account keeps its
+  password either way.
+- The provider never creates an account. An administrator creates it here
+  first, with a username that matches the provider's.
+- The **first** sign-in matches the username claim (`OIDC_USERNAME_CLAIM`,
+  default `preferred_username`) to a local username, ignoring case, and links
+  the account to the identity `<issuer>#<sub>`. Every **later** sign-in goes
+  by that link alone, so renaming the account or changing the claim later has
+  no effect.
+- A link is never moved. An account linked to one identity refuses another,
+  and an identity linked to one account cannot sign in to a different one. An
+  administrator can remove a link from **Settings → Users** (the account's
+  menu, **Remove … link**), and the next sign-in links again.
+- The account's role here (admin or viewer) is what applies. Provider groups
+  can limit who may sign in at all (`OIDC_ALLOWED_GROUPS`), but they never
+  grant a role.
+- A disabled account cannot sign in through the provider either.
+- The flow is the authorization code flow with PKCE (`S256`), state and nonce.
+  The ID token's signature, issuer, audience, expiry and nonce are all
+  checked. When the ID token lacks the username or groups claim, the app asks
+  the provider's userinfo endpoint for it, and uses the answer only if its
+  `sub` matches the token's.
+- Discovery happens on the first sign-in, not at startup, so a provider that
+  is down does not stop the app from starting.
+
+**Pick a username claim users cannot change themselves.** If users can edit
+their own username at the provider, a user in the allowed groups could rename
+themselves to match an account here that is not linked yet. A custom claim
+that only the provider's administrator sets (in Pocket ID, a custom claim on
+the user or group) avoids that. So does linking every account once, right
+after turning single sign-on on.
+
+### Configuration
+
+| Variable | Default | Description |
+|---|---|---|
+| `OIDC_ISSUER` | *(unset)* | The provider's issuer URL, such as `https://id.example.com`. Setting it turns single sign-on on. |
+| `OIDC_CLIENT_ID` | *(unset)* | Client ID from the provider. Required when `OIDC_ISSUER` is set. |
+| `OIDC_CLIENT_SECRET` | *(unset)* | Client secret. Leave it unset for a public client, which PKCE protects. |
+| `OIDC_CLIENT_SECRET_FILE` | *(unset)* | Path to a file holding the secret. Takes precedence over the plain variable. |
+| `OIDC_REDIRECT_URL` | *(unset)* | The callback URL registered at the provider: the address you open the UI at, plus `BASE_PATH`, plus `/api/auth/oidc/callback`. Required. |
+| `OIDC_PROVIDER_NAME` | `single sign-on` | Name on the button, such as `Pocket ID`. |
+| `OIDC_USERNAME_CLAIM` | `preferred_username` | Claim matched to a local username on the first sign-in. |
+| `OIDC_ALLOWED_GROUPS` | *(unset)* | Comma-separated groups. When set, only members of at least one may sign in, and the `groups` scope is requested. |
+| `OIDC_GROUPS_CLAIM` | `groups` | Claim that lists the user's groups. |
+| `OIDC_SCOPES` | `openid profile email`, plus `groups` with `OIDC_ALLOWED_GROUPS` | Space- or comma-separated scopes. `openid` is always added. |
+
+The app refuses to start when `OIDC_ISSUER` is set without `OIDC_CLIENT_ID` or
+`OIDC_REDIRECT_URL`, or when the redirect URL is not an absolute `http(s)` URL
+ending in `/api/auth/oidc/callback`. The `oidc_flow` cookie is `Secure` when
+the redirect URL is `https`.
+
+### Pocket ID example
+
+In Pocket ID, open **Administration → OIDC Clients → Add**, set the callback
+URL to `https://garage.example.com/api/auth/oidc/callback`, turn on PKCE, and
+restrict the client to your administrators' group if you like. Then:
+
+```sh
+OIDC_ISSUER=https://id.example.com
+OIDC_CLIENT_ID=<client id>
+OIDC_CLIENT_SECRET_FILE=/run/secrets/oidc_client_secret
+OIDC_REDIRECT_URL=https://garage.example.com/api/auth/oidc/callback
+OIDC_PROVIDER_NAME="Pocket ID"
+OIDC_ALLOWED_GROUPS=admins
+```
+
+### Errors on the login page
+
+A refused sign-in sends the browser to `/auth/login?error=<code>`. The server
+logs the reason; the page shows a message for the code and never the
+provider's own text.
+
+| Code | Meaning |
+|---|---|
+| `no_account` | No enabled account matches the username claim, the claim is missing, or the linked account is disabled. |
+| `linked_elsewhere` | The matching account is already linked to a different identity. |
+| `not_allowed` | The user is in none of `OIDC_ALLOWED_GROUPS`. |
+| `denied` | The provider refused, or the user canceled. |
+| `expired` | The `oidc_flow` cookie is missing, older than 10 minutes, or its state does not match. |
+| `failed` | The code exchange failed, or the ID token did not verify. |
+| `provider_unreachable` | Discovery at `OIDC_ISSUER` failed. |
+| `too_many_attempts` | The client passed the rate limit. |
+| `internal` | The user database is unavailable. |
 
 ---
 

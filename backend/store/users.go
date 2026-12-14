@@ -25,6 +25,12 @@ type User struct {
 	CreatedAt    time.Time  `json:"createdAt"`
 	UpdatedAt    time.Time  `json:"updatedAt"`
 	LastLogin    *time.Time `json:"lastLogin"`
+
+	// OIDCSubject is the "<issuer>#<sub>" identity this account is linked to
+	// for single sign-on, or "" when it is not linked. Only whether a link
+	// exists is shown to the UI (OIDCLinked); the identity itself stays here.
+	OIDCSubject string `json:"-"`
+	OIDCLinked  bool   `json:"oidcLinked"`
 }
 
 const (
@@ -60,6 +66,13 @@ var (
 	ErrInvalidRole     = errors.New("invalid role")
 	ErrWeakPassword    = errors.New("password is not acceptable")
 	ErrInvalidUsername = errors.New("invalid username")
+
+	// ErrOIDCAlreadyLinked: the account is already linked to a different
+	// provider identity. ErrOIDCSubjectTaken: that identity already belongs
+	// to a different account. Either way the sign-in must be refused rather
+	// than moving a link silently.
+	ErrOIDCAlreadyLinked = errors.New("account is already linked to another single sign-on identity")
+	ErrOIDCSubjectTaken  = errors.New("single sign-on identity is already linked to another account")
 
 	// ErrSetupAlreadyDone is returned when the instance already has at least
 	// one user. It is the guard that makes the unauthenticated /setup endpoint
@@ -106,7 +119,7 @@ func ValidateRole(role string) error {
 	return fmt.Errorf("%w: %q (want %q or %q)", ErrInvalidRole, role, RoleAdmin, RoleViewer)
 }
 
-const userColumns = `id, username, password_hash, role, disabled, created_at, updated_at, last_login`
+const userColumns = `id, username, password_hash, role, disabled, created_at, updated_at, last_login, oidc_subject`
 
 // rowScanner is satisfied by both *sql.Row and *sql.Rows.
 type rowScanner interface {
@@ -120,10 +133,11 @@ func scanUser(row rowScanner) (*User, error) {
 		createdAt sql.NullTime
 		updatedAt sql.NullTime
 		lastLogin sql.NullTime
+		subject   sql.NullString
 	)
 	if err := row.Scan(
 		&u.ID, &u.Username, &u.PasswordHash, &u.Role,
-		&disabled, &createdAt, &updatedAt, &lastLogin,
+		&disabled, &createdAt, &updatedAt, &lastLogin, &subject,
 	); err != nil {
 		return nil, err
 	}
@@ -135,6 +149,8 @@ func scanUser(row rowScanner) (*User, error) {
 		t := lastLogin.Time
 		u.LastLogin = &t
 	}
+	u.OIDCSubject = subject.String
+	u.OIDCLinked = subject.String != ""
 	return &u, nil
 }
 
@@ -175,6 +191,68 @@ func (s *Store) GetUserByUsername(ctx context.Context, username string) (*User, 
 		return nil, fmt.Errorf("cannot load user %q: %w", username, err)
 	}
 	return u, nil
+}
+
+// GetUserByOIDCSubject finds the account linked to a single sign-on identity
+// ("<issuer>#<sub>"). An unlinked identity is (nil, nil).
+func (s *Store) GetUserByOIDCSubject(ctx context.Context, subject string) (*User, error) {
+	if subject == "" {
+		return nil, nil
+	}
+	row := s.db.QueryRowContext(ctx, `SELECT `+userColumns+` FROM users WHERE oidc_subject = ?`, subject)
+	u, err := scanUser(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("cannot load user by single sign-on identity: %w", err)
+	}
+	return u, nil
+}
+
+// LinkOIDCSubject links an account to a single sign-on identity. It only ever
+// fills an empty link: an account already linked elsewhere gets
+// ErrOIDCAlreadyLinked, and an identity linked to another account gets
+// ErrOIDCSubjectTaken, so a link can never be moved by signing in.
+func (s *Store) LinkOIDCSubject(ctx context.Context, id int64, subject string) error {
+	if subject == "" {
+		return errors.New("cannot link an empty single sign-on identity")
+	}
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE users SET oidc_subject = ? WHERE id = ? AND oidc_subject IS NULL`, subject, id)
+	if err != nil {
+		if isUniqueViolation(err) {
+			return ErrOIDCSubjectTaken
+		}
+		return fmt.Errorf("cannot link single sign-on identity: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("cannot link single sign-on identity: %w", err)
+	}
+	if n == 1 {
+		return nil
+	}
+	// Nothing matched: the account is gone, or it already has a link. A link
+	// to this very identity counts as success, so a retried sign-in is fine.
+	u, err := s.GetUserByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	if u == nil {
+		return ErrUserNotFound
+	}
+	if u.OIDCSubject == subject {
+		return nil
+	}
+	return ErrOIDCAlreadyLinked
+}
+
+// UnlinkOIDC removes an account's single sign-on link, so its next sign-in
+// through the provider links afresh by username claim.
+func (s *Store) UnlinkOIDC(ctx context.Context, id int64) error {
+	return s.exec(ctx, "unlink single sign-on identity",
+		`UPDATE users SET oidc_subject = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, id)
 }
 
 // GetUserByID looks a user up by primary key. A missing user is (nil, nil).

@@ -359,7 +359,8 @@ func (c *Auth) Logout(w http.ResponseWriter, r *http.Request) {
 
 // GetStatus is the one endpoint the UI may call before authenticating (see
 // middleware.isPublicPath), so it must never leak more than: is anyone logged
-// in on this session, and does this deployment still need its first account?
+// in on this session, does this deployment still need its first account, and
+// is single sign-on on (and what is the provider called)?
 func (c *Auth) GetStatus(w http.ResponseWriter, r *http.Request) {
 	// Authentication is mandatory since users moved into the database, so
 	// "enabled" is a constant. The field stays in the payload because the
@@ -401,5 +402,6 @@ func (c *Auth) GetStatus(w http.ResponseWriter, r *http.Request) {
 		"username":      username,
 		"role":          role,
 		"needsSetup":    needsSetup,
+		"oidc":          oidcPublicStatus(),
 	})
 }

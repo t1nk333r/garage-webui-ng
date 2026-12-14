@@ -342,6 +342,42 @@ func (c *AdminUsers) ResetPassword(w http.ResponseWriter, r *http.Request) {
 	utils.ResponseSuccess(w, true)
 }
 
+// UnlinkOIDC removes an account's single sign-on link (router/oidc.go). The
+// account's next sign-in through the provider links afresh by username claim;
+// existing sessions are left alone, as ResetPassword leaves them.
+func (c *AdminUsers) UnlinkOIDC(w http.ResponseWriter, r *http.Request) {
+	if !requireAdmin(w, r) {
+		return
+	}
+	st := requireStore(w)
+	if st == nil {
+		return
+	}
+
+	target := loadTarget(w, r, st)
+	if target == nil {
+		return
+	}
+
+	if err := st.UnlinkOIDC(r.Context(), target.ID); err != nil {
+		if errors.Is(err, store.ErrUserNotFound) {
+			utils.ResponseErrorStatus(w, err, http.StatusNotFound)
+			return
+		}
+		utils.ResponseError(w, fmt.Errorf("cannot unlink single sign-on: %w", err))
+		return
+	}
+
+	log.Printf("admin %q removed the single sign-on link of user %q", sessionUsername(r), target.Username)
+
+	updated, err := st.GetUserByID(r.Context(), target.ID)
+	if err != nil || updated == nil {
+		utils.ResponseSuccess(w, true)
+		return
+	}
+	utils.ResponseSuccess(w, updated)
+}
+
 // lockoutError marks a refusal produced by the lockout rules themselves, as
 // opposed to a failure to evaluate them. The first is a 409 the operator can
 // act on; the second is a 500. Both stop the write — see writeGuardError.

@@ -49,6 +49,7 @@ func adminUsersHandler(sess *adminSession) http.Handler {
 	mux.HandleFunc("PATCH /admin/users/{id}", au.Update)
 	mux.HandleFunc("DELETE /admin/users/{id}", au.Delete)
 	mux.HandleFunc("POST /admin/users/{id}/reset-password", au.ResetPassword)
+	mux.HandleFunc("DELETE /admin/users/{id}/oidc", au.UnlinkOIDC)
 
 	return sessMgr.LoadAndSave(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if sess != nil {
@@ -105,8 +106,8 @@ func userSnapshot(t *testing.T, st *store.Store) map[string]string {
 
 	snap := make(map[string]string, len(users))
 	for _, u := range users {
-		snap[u.Username] = fmt.Sprintf("id=%d role=%s disabled=%v hash=%s",
-			u.ID, u.Role, u.Disabled, u.PasswordHash)
+		snap[u.Username] = fmt.Sprintf("id=%d role=%s disabled=%v hash=%s oidc=%s",
+			u.ID, u.Role, u.Disabled, u.PasswordHash, u.OIDCSubject)
 	}
 	return snap
 }
@@ -169,13 +170,18 @@ func TestAdminUsersRequireAdminRole(t *testing.T) {
 		{"update", http.MethodPatch, "/admin/users/1", map[string]any{"role": "viewer"}},
 		{"delete", http.MethodDelete, "/admin/users/1", nil},
 		{"reset password", http.MethodPost, "/admin/users/1/reset-password", map[string]string{"newPassword": "brand-new-password"}},
+		{"unlink single sign-on", http.MethodDelete, "/admin/users/1/oidc", nil},
 	}
 
 	for _, caller := range callers {
 		for _, req := range requests {
 			t.Run(caller.name+"/"+req.name, func(t *testing.T) {
 				st := newTestStore(t)
-				seedUser(t, st, "alice", "alice-s3cret-password", store.RoleAdmin)
+				alice := seedUser(t, st, "alice", "alice-s3cret-password", store.RoleAdmin)
+				// Linked, so a refused unlink would show in the snapshot.
+				if err := st.LinkOIDCSubject(t.Context(), alice.ID, "https://id.example.test#alice"); err != nil {
+					t.Fatalf("LinkOIDCSubject: %v", err)
+				}
 				before := userSnapshot(t, st)
 
 				w := callAdmin(t, adminUsersHandler(caller.sess), req.method, req.target, req.body)
