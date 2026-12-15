@@ -36,14 +36,20 @@ func AuditLog(next http.Handler) http.Handler {
 		if user == "" {
 			user = "-"
 		}
-		entry, _ := json.Marshal(map[string]any{
+		fields := map[string]any{
 			"audit":  true,
 			"ts":     time.Now().UTC().Format(time.RFC3339),
 			"user":   user,
 			"method": r.Method,
 			"path":   r.URL.Path,
 			"status": rec.status,
-		})
+		}
+		// ClusterSelect has already stripped /c/<id>, so the path alone no
+		// longer says which cluster a write went to.
+		if c := utils.ClusterFrom(r.Context()); c.ID != utils.DefaultClusterID {
+			fields["cluster"] = c.ID
+		}
+		entry, _ := json.Marshal(fields)
 		log.Println(string(entry))
 	})
 }

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/d7eeem/garage-webui-ng/schema"
+	"github.com/d7eeem/garage-webui-ng/utils"
 )
 
 // nordTheme is what the web UI sends for its nord theme: daisyUI's compiled
@@ -125,7 +126,7 @@ func TestListingThemeIsAppliedAndKept(t *testing.T) {
 	f.PutTestObject("new/b.txt", "b", "text/plain")
 	mustListing(t, http.MethodPut, bucket, http.StatusOK)
 	f.PutTestObject("later/c.txt", "c", "text/plain")
-	client, err := getS3Client(bucket)
+	client, err := getS3Client(utils.Garage, bucket)
 	if err != nil {
 		t.Fatal(err)
 	}

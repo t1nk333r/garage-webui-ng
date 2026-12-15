@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/d7eeem/garage-webui-ng/schema"
+	"github.com/d7eeem/garage-webui-ng/utils"
 )
 
 var generatedMeta = map[string]string{listingMarkerKey: listingMarkerValue}
@@ -388,7 +389,7 @@ func TestListingBackgroundRunNeverEnables(t *testing.T) {
 	const bucket = "listing-update-mode"
 	f := newListingFixture(t, bucket)
 	f.PutTestObject("a.txt", "a", "text/plain")
-	client, err := getS3Client(bucket)
+	client, err := getS3Client(utils.Garage, bucket)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -623,13 +624,13 @@ func TestListingNotificationsCoalesce(t *testing.T) {
 	walks := countS3(f, http.MethodGet, isWalk)
 	f.PutTestObject("hp/new.png", "n", "image/png")
 	for i := 0; i < 5; i++ {
-		notifyListing(bucket)
+		notifyListing(utils.Garage, bucket)
 	}
-	if !listingPending(bucket) {
+	if !listingPending(utils.Garage, bucket) {
 		t.Error("a queued refresh is not reported as pending")
 	}
 
-	waitFor(t, "the refresh", func() bool { return !lr.Pending(bucket) && f.HasObject("hp/index.html") })
+	waitFor(t, "the refresh", func() bool { return !lr.Pending(utils.Garage, bucket) && f.HasObject("hp/index.html") })
 	assertGenerated(t, f, "hp/index.html")
 	if n := countS3(f, http.MethodGet, isWalk) - walks; n != 1 {
 		t.Errorf("five notifications caused %d walks, want 1", n)
@@ -642,8 +643,8 @@ func TestListingNotifyWithoutListingWritesNothing(t *testing.T) {
 	f.PutTestObject("a.txt", "a", "text/plain")
 	lr := startTestRefresher(t, 10*time.Millisecond)
 
-	notifyListing(bucket)
-	waitFor(t, "the refresh", func() bool { return !lr.Pending(bucket) })
+	notifyListing(utils.Garage, bucket)
+	waitFor(t, "the refresh", func() bool { return !lr.Pending(utils.Garage, bucket) })
 	if n := countS3(f, http.MethodPut, nil); n != 0 {
 		t.Errorf("a refresh of a bucket without listing wrote %d objects", n)
 	}
@@ -695,7 +696,7 @@ func TestListingRefresherSweepsSoonAfterStart(t *testing.T) {
 func TestStopEndsTheRefresher(t *testing.T) {
 	lr := newListingRefresher(time.Hour, time.Hour)
 	lr.Start(context.Background())
-	lr.Notify("never-runs")
+	lr.Notify(utils.Garage, "never-runs")
 	done := make(chan struct{})
 	go func() {
 		lr.Stop()
@@ -706,8 +707,8 @@ func TestStopEndsTheRefresher(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("Stop did not return")
 	}
-	lr.Notify("after-stop")
-	if lr.Pending("after-stop") {
+	lr.Notify(utils.Garage, "after-stop")
+	if lr.Pending(utils.Garage, "after-stop") {
 		t.Error("a stopped refresher accepted a notification")
 	}
 }

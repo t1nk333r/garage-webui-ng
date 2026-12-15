@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Alert, Modal } from "react-daisyui";
 import mime from "mime/lite";
 import { ChevronLeft, ChevronRight, FileWarningIcon } from "lucide-react";
-import { API_URL } from "@/lib/api";
+import { apiPath } from "@/lib/api";
 import { createDisclosure } from "@/lib/disclosure";
 import Button from "@/components/ui/button";
 
@@ -91,12 +91,12 @@ const MediaViewer = () => {
   const items = data?.items ?? [];
   const item = items[index];
   const kind = item ? classifyMedia(item.objectKey) : null;
-  const src = item ? `${API_URL}${item.url}?view=1` : "";
+  const src = item ? `${apiPath(item.url)}?view=1` : "";
 
   const onDownload = () => {
     if (!item) return;
     // Matches object-actions.tsx's onDownload.
-    window.open(API_URL + item.url + "?dl=1", "_blank");
+    window.open(apiPath(item.url) + "?dl=1", "_blank");
   };
 
   const goPrev = () => setIndex((i) => Math.max(0, i - 1));
@@ -208,7 +208,7 @@ const MediaBody = ({ item, kind, src, onError }: MediaBodyProps) => {
             onClick={() =>
               // Matches object-actions.tsx's onDownload / this file's own
               // MediaViewer.onDownload.
-              window.open(API_URL + item.url + "?dl=1", "_blank")
+              window.open(apiPath(item.url) + "?dl=1", "_blank")
             }
           >
             Download

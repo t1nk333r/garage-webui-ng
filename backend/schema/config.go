@@ -69,3 +69,10 @@ func NewConfigResponse(c Config) ConfigResponse {
 		},
 	}
 }
+
+// ClusterInfo is one entry of GET /clusters.
+type ClusterInfo struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Primary bool   `json:"primary"`
+}

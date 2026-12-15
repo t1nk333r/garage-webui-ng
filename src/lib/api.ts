@@ -1,4 +1,5 @@
 import * as utils from "@/lib/utils";
+import clusterStore from "@/stores/cluster-store";
 import { BASE_PATH } from "./consts";
 
 type FetchOptions = Omit<RequestInit, "headers" | "body"> & {
@@ -8,6 +9,30 @@ type FetchOptions = Omit<RequestInit, "headers" | "body"> & {
 };
 
 export const API_URL = BASE_PATH + "/api";
+
+/**
+ * Paths about this web UI itself rather than a Garage cluster: the session,
+ * first-run setup, accounts, the cluster list and self-update. They are never
+ * sent to a cluster, so a stored cluster that no longer exists cannot lock the
+ * browser out of signing in.
+ */
+const GLOBAL_PATHS = ["/auth", "/setup", "/admin", "/clusters", "/update", "/update-check"];
+
+const isGlobalPath = (path: string) =>
+  GLOBAL_PATHS.some(
+    (p) => path === p || path.startsWith(p + "/") || path.startsWith(p + "?")
+  );
+
+/**
+ * Prefixes an API path with the selected cluster (/c/<id>), which the backend
+ * strips before routing (backend/middleware/cluster.go). The primary cluster
+ * takes no prefix.
+ */
+export const clusterPath = (path: string) => {
+  const id = clusterStore.getState().id;
+  if (!id || isGlobalPath(path)) return path;
+  return `/c/${encodeURIComponent(id)}${path}`;
+};
 
 /**
  * Percent-encodes an object key for use in a `/browse/...` path.
@@ -49,13 +74,20 @@ const CSRF_COOKIE_NAME = "csrf_token";
 const CSRF_HEADER_NAME = "X-CSRF-Token";
 
 /**
- * Absolute URL for an API path, honouring BASE_PATH — the same resolution
- * `api.fetch` performs. Exported for the upload transport, which has to use
- * XMLHttpRequest (fetch cannot report upload progress) and therefore cannot go
- * through `api.fetch`.
+ * Root-relative URL for an API path on the selected cluster, for links the
+ * browser follows itself (opening, viewing and downloading objects), which
+ * cannot go through `api.fetch`.
+ */
+export const apiPath = (path: string) => API_URL + clusterPath(path);
+
+/**
+ * Absolute URL for an API path, honoring BASE_PATH and the selected cluster —
+ * the same resolution `api.fetch` performs. Exported for the upload
+ * transport, which has to use XMLHttpRequest (fetch cannot report upload
+ * progress) and therefore cannot go through `api.fetch`.
  */
 export const apiUrl = (path: string) =>
-  new URL(API_URL + path, window.location.origin).toString();
+  new URL(apiPath(path), window.location.origin).toString();
 
 /**
  * The CSRF header pair every write must carry. `middleware.CSRF` exempts only
@@ -81,7 +113,7 @@ const api = {
     // does not check it, and attaching it in one place means no caller can
     // forget it on a write.
     const headers: Record<string, string> = { ...csrfHeader() };
-    const _url = new URL(API_URL + url, window.location.origin);
+    const _url = new URL(apiPath(url), window.location.origin);
 
     if (options?.params) {
       Object.entries(options.params).forEach(([key, value]) => {

@@ -31,6 +31,7 @@ Point it at a running Garage node to manage cluster health, buckets, objects, ac
 - **Buckets.** Create, inspect and configure buckets: global and local aliases, quotas, and static website hosting. The UI shows the website's public URL ready to copy, and can generate a directory listing that it keeps up to date.
 - **Object browser.** Browse prefixes, upload and download objects, create folders, delete many objects at once, and abort unfinished multipart uploads.
 - **Sharing.** One dialog creates an expiring presigned link for a private object, or shows an object's public website URL.
+- **Several clusters.** One instance can manage more than one Garage cluster. A switcher at the top of the sidebar picks the cluster every page works on; see [Several clusters](#several-clusters).
 - **Access keys.** Create and inspect keys, and give them read, write or owner permission on a bucket.
 - **Users and roles.** A setup wizard creates the first administrator on a new instance, and Settings → Users manages accounts after that. There are two roles: admin, and a read-only viewer limited to an allowlist of requests. Users change their own passwords, and every session is CSRF-protected. Accounts are not configured through environment variables. See [`docs/authentication.md`](docs/authentication.md).
 - **Audit log.** Every state-changing request, including denied writes, goes to stdout as one JSON line recording who made it, the action, the path and the status.
@@ -187,6 +188,8 @@ Garage WebUI-NG reads your `garage.toml`, and an environment variable overrides 
 | `MAX_UPLOAD_SIZE_MB` | `512` | Largest single file the object browser accepts, in MB. The server refuses a larger upload with 413 before buffering it. Keep it at or below the body-size limit of any reverse proxy in front of the app, such as nginx `client_max_body_size` or Caddy `request_body max_size`. |
 | `S3_REGION` | `garage` | S3 region name. |
 | `CONFIG_PATH` | `/etc/garage.toml` | Path to the Garage config file to read. |
+| `CLUSTER_NAME` | `Garage` | Name the cluster switcher shows for the cluster configured above. Only seen when `CLUSTERS_FILE` adds another. |
+| `CLUSTERS_FILE` | *(unset)* | Path to a TOML file of further Garage clusters to manage. See [Several clusters](#several-clusters). The app refuses to start if the file cannot be read or an entry is incomplete. |
 | `HOST` | `0.0.0.0` | Address the server binds to. |
 | `PORT` | `3909` | Port the server listens on. |
 | `BASE_PATH` | *(unset)* | Path prefix to serve the UI under, such as `/garage`. |
@@ -201,6 +204,30 @@ Garage WebUI-NG reads your `garage.toml`, and an environment variable overrides 
 | `AUTH_VIEWER_USER_PASS` | *(unset)* | Legacy. Read-only viewer accounts, in the same format and with the same one-time import. |
 | `AUTH_VIEWER_USER_PASS_FILE` | *(unset)* | Path to a file holding the value. Takes precedence over the plain variable, and the trailing newline is ignored. |
 | `UPDATE_CHECK_ENABLED` | `false` | Check GitHub for a newer release and show the result in Settings → About. Off by default, because it is the only request this service sends anywhere other than the configured Garage cluster. When `true`, the server calls the GitHub releases API at most once every 6 hours, with a 5-second timeout, and caches the answer. A failed check never shows an error. |
+
+### Several clusters
+
+Everything above configures one cluster, the primary. To manage more from the same instance, list them in a TOML file and point `CLUSTERS_FILE` at it:
+
+```toml
+[[cluster]]
+id = "qassim"                    # lower-case letters, digits and dashes; used in API paths
+name = "Qassim"                  # shown in the cluster switcher
+admin_url = "http://10.0.0.9:3903"
+admin_token_file = "/run/secrets/qassim_admin_token"   # or admin_token = "..."
+s3_url = "http://10.0.0.9:3900"
+# Optional, each the same as its variable above for the primary:
+# s3_region = "garage"
+# s3_public_url = "https://s3.qassim.example.com"      # S3_PUBLIC_ENDPOINT_URL
+# web_public_url = "https://{bucket}.web.example.com"  # S3_WEB_PUBLIC_URL
+# web_root_domain = ".web.example.com"
+# s3_root_domain = ".s3.example.com"
+# metrics_token_file = "/run/secrets/qassim_metrics_token"
+```
+
+A cluster in the file reads only its own entry, never the environment, so `API_ADMIN_KEY` and the other variables always mean the primary. The app has to reach each cluster's admin API (port 3903 by default) and S3 API (3900). Garage serves both over plain HTTP, and the admin token travels with every request, so keep that traffic on a private network or a VPN.
+
+With more than one cluster, the sidebar shows a switcher. Each browser remembers its choice. Switching opens the dashboard of the chosen cluster, because buckets, keys and nodes belong to one cluster. User accounts, roles and sessions belong to this app, not to a cluster, so they apply to every cluster alike. A viewer is read-only on all of them.
 
 > **Environment variables do not configure users.** Create the first administrator with the setup wizard, then manage accounts in Settings → Users. The two `AUTH_*` variables exist only to carry accounts over from a release that predates the database, and changing them afterwards has no effect. [`docs/authentication.md`](docs/authentication.md) has the details.
 
@@ -344,6 +371,7 @@ The backend serves everything under `/api`. Any `/api/v2/…` request it does no
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/api/config` | The browser-safe part of the Garage config, with no secrets, plus the running app version. |
+| `GET` | `/api/clusters` | The clusters this instance manages, as IDs and names, the primary first. |
 | `GET` | `/api/update-check` | Whether a newer release exists. Disabled unless `UPDATE_CHECK_ENABLED=true`. |
 | `POST` | `/api/update/apply` | Admin only. Downloads, verifies and stages a newer release binary. See [Updating](#updating). |
 | `GET` | `/api/metrics` | Parsed Prometheus metrics for the dashboard panel. |
@@ -361,6 +389,8 @@ The backend serves everything under `/api`. Any `/api/v2/…` request it does no
 documents the authentication and user-administration endpoints, with their
 request fields, response shapes and every error code. This README does not
 repeat them, so the two cannot disagree.
+
+With [several clusters](#several-clusters), put `/c/<id>` after `/api` to address one: `/api/c/qassim/v2/ListBuckets`, `/api/c/qassim/browse/photos/`. A path without it goes to the primary cluster. An unknown ID is a 404.
 
 ## Security
 

@@ -17,7 +17,8 @@ type Buckets struct{}
 const maxBucketInfoConcurrency = 8
 
 func (b *Buckets) GetAll(w http.ResponseWriter, r *http.Request) {
-	body, err := utils.Garage.Fetch("/v2/ListBuckets", &utils.FetchOptions{})
+	cluster := utils.ClusterFrom(r.Context())
+	body, err := cluster.Fetch("/v2/ListBuckets", &utils.FetchOptions{})
 	if err != nil {
 		utils.ResponseError(w, err)
 		return
@@ -50,7 +51,7 @@ func (b *Buckets) GetAll(w http.ResponseWriter, r *http.Request) {
 				Created:       bucket.Created,
 			}
 
-			body, err := utils.Garage.Fetch(fmt.Sprintf("/v2/GetBucketInfo?id=%s", bucket.ID), &utils.FetchOptions{})
+			body, err := cluster.Fetch(fmt.Sprintf("/v2/GetBucketInfo?id=%s", bucket.ID), &utils.FetchOptions{})
 			if err != nil {
 				res[i] = fallback
 				return

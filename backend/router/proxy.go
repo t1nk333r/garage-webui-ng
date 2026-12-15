@@ -9,7 +9,8 @@ import (
 )
 
 func ProxyHandler(w http.ResponseWriter, r *http.Request) {
-	target, err := url.Parse(utils.Garage.GetAdminEndpoint())
+	cluster := utils.ClusterFrom(r.Context())
+	target, err := url.Parse(cluster.GetAdminEndpoint())
 	if err != nil {
 		utils.ResponseError(w, err)
 		return
@@ -21,7 +22,7 @@ func ProxyHandler(w http.ResponseWriter, r *http.Request) {
 			// one AuthMiddleware judged. Stripping again here would let a
 			// viewer reach /v1/... by asking for /api/v1/...
 			r.SetURL(target)
-			r.Out.Header.Set("Authorization", fmt.Sprintf("Bearer %s", utils.Garage.GetAdminKey()))
+			r.Out.Header.Set("Authorization", fmt.Sprintf("Bearer %s", cluster.GetAdminKey()))
 		},
 	}
 

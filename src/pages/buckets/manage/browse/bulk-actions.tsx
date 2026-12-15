@@ -7,7 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import Button from "@/components/ui/button";
 import { useDisclosure } from "@/hooks/useDisclosure";
 import { handleError } from "@/lib/utils";
-import { API_URL } from "@/lib/api";
+import { apiPath } from "@/lib/api";
 import { useBulkDelete, useDownloadToken } from "./hooks";
 import { BulkDeleteResult } from "./types";
 import { useAuth } from "@/hooks/useAuth";
@@ -82,12 +82,12 @@ const BulkActions = ({ bucketName, selected, setSelected }: Props) => {
   // resumable browser download.
   const downloadToken = useDownloadToken(bucketName, {
     onSuccess: (data) => {
-      window.location.href =
-        API_URL +
+      window.location.href = apiPath(
         "/browse/" +
-        encodeURIComponent(bucketName) +
-        "/archive?token=" +
-        encodeURIComponent(data.token);
+          encodeURIComponent(bucketName) +
+          "/archive?token=" +
+          encodeURIComponent(data.token)
+      );
     },
     onError: handleError,
   });

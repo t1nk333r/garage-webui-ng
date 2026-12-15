@@ -7,7 +7,7 @@ import { useBucketContext } from "../context";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { handleError } from "@/lib/utils";
-import { API_URL } from "@/lib/api";
+import { apiPath } from "@/lib/api";
 import { shareDialog } from "./share-dialog";
 import { useAuth } from "@/hooks/useAuth";
 
@@ -32,7 +32,7 @@ const ObjectActions = ({ prefix = "", object }: Props) => {
 
   const onDownload = () => {
     // object.url arrives percent-encoded from the API; do not re-encode.
-    window.open(API_URL + object.url + "?dl=1", "_blank");
+    window.open(apiPath(object.url) + "?dl=1", "_blank");
   };
 
   const onDelete = () => {

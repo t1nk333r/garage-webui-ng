@@ -184,9 +184,9 @@ func lastListingSync(bucketID string) *schema.DirectoryListingSync {
 
 // --- bucket config --------------------------------------------------------
 
-func fetchBucketByAlias(bucket string) (schema.Bucket, error) {
+func fetchBucketByAlias(cluster *utils.Cluster, bucket string) (schema.Bucket, error) {
 	var info schema.Bucket
-	body, err := utils.Garage.Fetch("/v2/GetBucketInfo?globalAlias="+url.QueryEscape(bucket), &utils.FetchOptions{})
+	body, err := cluster.Fetch("/v2/GetBucketInfo?globalAlias="+url.QueryEscape(bucket), &utils.FetchOptions{})
 	if err != nil {
 		return info, fmt.Errorf("cannot read bucket %q: %w", bucket, err)
 	}
@@ -1011,7 +1011,7 @@ type Listing struct{}
 // call it.
 func (l *Listing) GetStatus(w http.ResponseWriter, r *http.Request) {
 	bucket := r.PathValue("bucket")
-	info, err := fetchBucketByAlias(bucket)
+	info, err := fetchBucketByAlias(utils.ClusterFrom(r.Context()), bucket)
 	if err != nil {
 		utils.ResponseError(w, err)
 		return
@@ -1020,7 +1020,7 @@ func (l *Listing) GetStatus(w http.ResponseWriter, r *http.Request) {
 	status := schema.DirectoryListingStatus{
 		WebsiteAccess: info.WebsiteAccess,
 		IndexDocument: info.WebsiteConfig.IndexDocument,
-		Pending:       listingLocked(info.ID) || listingPending(bucket),
+		Pending:       listingLocked(info.ID) || listingPending(utils.ClusterFrom(r.Context()), bucket),
 		LastSync:      lastListingSync(info.ID),
 	}
 	if status.IndexDocument == "" {
@@ -1033,7 +1033,7 @@ func (l *Listing) GetStatus(w http.ResponseWriter, r *http.Request) {
 		utils.ResponseSuccess(w, status)
 		return
 	}
-	client, err := getS3Client(bucket)
+	client, err := getS3Client(utils.ClusterFrom(r.Context()), bucket)
 	if err != nil {
 		status.Reason = err.Error()
 		utils.ResponseSuccess(w, status)
@@ -1074,7 +1074,7 @@ func (l *Listing) Enable(w http.ResponseWriter, r *http.Request) {
 		theme = &t
 	}
 
-	info, err := fetchBucketByAlias(bucket)
+	info, err := fetchBucketByAlias(utils.ClusterFrom(r.Context()), bucket)
 	if err != nil {
 		utils.ResponseError(w, err)
 		return
@@ -1088,7 +1088,7 @@ func (l *Listing) Enable(w http.ResponseWriter, r *http.Request) {
 		utils.ResponseErrorStatus(w, err, http.StatusBadRequest)
 		return
 	}
-	client, err := getS3Client(bucket)
+	client, err := getS3Client(utils.ClusterFrom(r.Context()), bucket)
 	if err != nil {
 		utils.ResponseError(w, err)
 		return
@@ -1129,7 +1129,7 @@ func (l *Listing) Enable(w http.ResponseWriter, r *http.Request) {
 // direct object URL keeps working; only folder URLs stop resolving.
 func (l *Listing) Disable(w http.ResponseWriter, r *http.Request) {
 	bucket := r.PathValue("bucket")
-	info, err := fetchBucketByAlias(bucket)
+	info, err := fetchBucketByAlias(utils.ClusterFrom(r.Context()), bucket)
 	if err != nil {
 		utils.ResponseError(w, err)
 		return
@@ -1139,7 +1139,7 @@ func (l *Listing) Disable(w http.ResponseWriter, r *http.Request) {
 		utils.ResponseErrorStatus(w, err, http.StatusBadRequest)
 		return
 	}
-	client, err := getS3Client(bucket)
+	client, err := getS3Client(utils.ClusterFrom(r.Context()), bucket)
 	if err != nil {
 		utils.ResponseError(w, err)
 		return

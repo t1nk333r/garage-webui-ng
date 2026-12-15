@@ -79,6 +79,20 @@ rather than trusting a summary in this file.
 Subsystems shipped since the plans below stopped being individually called
 out here, so an agent working nearby doesn't fly blind:
 
+- **Several clusters.** `utils.Garage` is only the *primary* cluster.
+  Extra clusters come from `CLUSTERS_FILE` (`backend/utils/clusters.go`,
+  fixed settings that never read the environment), and
+  `middleware.ClusterSelect`, outermost in `HandleApiRouter`, strips an
+  `/c/<id>` path prefix and puts the cluster in the request context. A
+  handler must reach Garage through `utils.ClusterFrom(r.Context())`, never
+  `utils.Garage`, or it silently acts on the primary while the user looks at
+  another cluster; anything cached per bucket (credentials, listing queue,
+  download tokens) is keyed by cluster ID too. The frontend adds the prefix in
+  `clusterPath` (`src/lib/api.ts`) for every path except the app's own
+  (`/auth`, `/setup`, `/admin`, `/clusters`, `/update*`); links the browser
+  opens itself use `apiPath`/`apiUrl`, never `API_URL + path`. The selection
+  lives in `src/stores/cluster-store.ts`, and `App` remounts the tree with a
+  fresh QueryClient on every switch.
 - **Upload queue.** `src/pages/buckets/manage/browse/upload-queue.ts` drives
   multi-file uploads client-side with retry/progress state. `MAX_UPLOAD_SIZE_MB`
   (`backend/router/browse.go`) is enforced with a pre-upload 413 so an
