@@ -602,10 +602,416 @@
     }
   }
 
-  /* Login and setup cards. */
-  [data-design="refined"] .ui-auth-card {
+  /* ── Login and setup (refined-auth-shell.tsx) ────────────────────────── */
+
+  [data-design="refined"] .rf-login {
+    display: grid;
+    min-height: 100svh;
+    background-color: oklch(var(--b1));
+  }
+
+  @media (min-width: 1024px) {
+    [data-design="refined"] .rf-login {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+    }
+  }
+
+  [data-design="refined"] .rf-login-side {
+    display: flex;
+    flex-direction: column;
+    padding: 1.25rem 1.5rem;
+  }
+
+  @media (min-width: 640px) {
+    [data-design="refined"] .rf-login-side {
+      padding: 1.75rem 2.5rem;
+    }
+  }
+
+  [data-design="refined"] .rf-login-brand {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    min-height: 2.75rem;
+  }
+
+  [data-design="refined"] .rf-login-main {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    padding-block: 2.5rem;
+  }
+
+  [data-design="refined"] .rf-login-column {
+    display: flex;
+    width: 100%;
+    max-width: 22.5rem;
+    flex-direction: column;
+    gap: 1.25rem;
+  }
+
+  [data-design="refined"] .rf-login-host {
+    display: inline-flex;
+    align-self: flex-start;
+    align-items: center;
+    gap: 0.375rem;
+    max-width: 100%;
+    margin-bottom: -0.25rem;
+    padding: 0.1875rem 0.625rem 0.1875rem 0.5rem;
     border: 1px solid var(--rf-line);
-    box-shadow: 0 24px 48px -24px rgb(0 0 0 / 0.35);
+    border-radius: 999px;
+    color: var(--rf-muted);
+    font-size: 0.75rem;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+  }
+
+  [data-design="refined"] .rf-login-title {
+    margin-bottom: -0.75rem;
+    overflow: hidden;
+    padding-bottom: 0.1em;
+    font-size: 1.75rem;
+    font-weight: 600;
+    letter-spacing: -0.025em;
+    line-height: 1.15;
+  }
+
+  [data-design="refined"] .rf-login-title > span {
+    display: inline-block;
+  }
+
+  [data-design="refined"] .rf-login-alert {
+    display: flex;
+    gap: 0.625rem;
+    padding: 0.625rem 0.75rem;
+    border: 1px solid color-mix(in oklab, oklch(var(--er)) 35%, transparent);
+    border-radius: var(--rounded-btn);
+    background-color: color-mix(in oklab, oklch(var(--er)) 9%, transparent);
+    color: oklch(var(--bc));
+    font-size: 0.8125rem;
+    line-height: 1.45;
+  }
+
+  [data-design="refined"] .rf-login-alert > svg {
+    color: oklch(var(--er));
+  }
+
+  [data-design="refined"] .rf-login-divider {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    color: var(--rf-muted);
+    font-size: 0.75rem;
+  }
+
+  [data-design="refined"] .rf-login-divider::before,
+  [data-design="refined"] .rf-login-divider::after {
+    content: "";
+    flex: 1;
+    border-top: 1px solid var(--rf-line);
+  }
+
+  [data-design="refined"] .rf-login-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+  }
+
+  [data-design="refined"] .rf-login-field > label {
+    font-size: 0.8125rem;
+    font-weight: 500;
+  }
+
+  [data-design="refined"] .rf-login-field .input {
+    height: 2.75rem;
+  }
+
+  [data-design="refined"] .rf-login-field-error,
+  [data-design="refined"] .rf-login-field-hint,
+  [data-design="refined"] .rf-login-field-warn {
+    font-size: 0.75rem;
+  }
+
+  [data-design="refined"] .rf-login-field-error {
+    color: oklch(var(--er));
+  }
+
+  [data-design="refined"] .rf-login-field-hint {
+    color: var(--rf-muted);
+  }
+
+  [data-design="refined"] .rf-login-field-warn {
+    color: oklch(var(--wa));
+  }
+
+  [data-design="refined"] .rf-login-reveal {
+    position: absolute;
+    top: 50%;
+    right: 0.25rem;
+    display: grid;
+    width: 2.25rem;
+    height: 2.25rem;
+    place-items: center;
+    border-radius: calc(var(--rounded-btn) - 0.125rem);
+    color: var(--rf-muted);
+    transform: translateY(-50%);
+    transition:
+      color var(--rf-in) var(--rf-ease),
+      background-color var(--rf-in) var(--rf-ease);
+  }
+
+  [data-design="refined"] .rf-login-reveal:hover {
+    background-color: var(--rf-hover);
+    color: oklch(var(--bc));
+  }
+
+  [data-design="refined"] .rf-login .btn {
+    height: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  [data-design="refined"] .rf-login-foot {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.25rem;
+    font-size: 0.75rem;
+  }
+
+  [data-design="refined"] .rf-login-foot > a {
+    display: inline-flex;
+    min-height: 2.75rem;
+    align-items: center;
+    color: var(--rf-muted);
+    text-decoration: underline;
+    text-decoration-color: transparent;
+    text-underline-offset: 3px;
+    transition:
+      color var(--rf-in) var(--rf-ease),
+      text-decoration-color var(--rf-in) var(--rf-ease);
+  }
+
+  [data-design="refined"] .rf-login-foot > a:hover {
+    color: oklch(var(--bc));
+    text-decoration-color: currentColor;
+  }
+
+  /* The panel: a dot grid on the raised ground, fading out at its edges. */
+  [data-design="refined"] .rf-login-panel {
+    position: relative;
+    display: none;
+    margin: 0.75rem;
+    overflow: hidden;
+    border: 1px solid var(--rf-line);
+    border-radius: calc(var(--rounded-box) + 0.25rem);
+    background-color: oklch(var(--b2));
+  }
+
+  @media (min-width: 1024px) {
+    [data-design="refined"] .rf-login-panel {
+      display: grid;
+      place-items: center;
+    }
+  }
+
+  [data-design="refined"] .rf-login-panel::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(
+      color-mix(in oklab, oklch(var(--bc)) 16%, transparent) 1px,
+      transparent 1.5px
+    );
+    background-size: 22px 22px;
+    background-position: center;
+    mask-image: radial-gradient(ellipse 60% 55% at 50% 50%, #000 30%, transparent 100%);
+  }
+
+  [data-design="refined"] .rf-login-panel::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(
+      circle at 50% 50%,
+      color-mix(in oklab, oklch(var(--p)) 14%, transparent),
+      transparent 45%
+    );
+    pointer-events: none;
+  }
+
+  [data-design="refined"] .rf-repl {
+    --rf-repl-run: 2.4s;
+    position: relative;
+    z-index: 1;
+    width: min(84%, 34rem);
+    aspect-ratio: 1;
+  }
+
+  [data-design="refined"] .rf-repl-orbit {
+    fill: none;
+    stroke: var(--rf-line);
+    stroke-dasharray: 2 6;
+    stroke-width: 1;
+  }
+
+  [data-design="refined"] .rf-repl-line {
+    stroke: var(--rf-line-strong);
+    stroke-width: 1;
+  }
+
+  /* One dash, longer gap than the line, so only one shows at a time. */
+  [data-design="refined"] .rf-repl-pulse {
+    stroke: oklch(var(--p));
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-dasharray: 12 200;
+    stroke-dashoffset: -112;
+  }
+
+  [data-design="refined"] .rf-repl-hub,
+  [data-design="refined"] .rf-repl-zone {
+    position: absolute;
+    border: 1px solid var(--rf-line-strong);
+    background-color: oklch(var(--b1));
+    box-shadow: 0 12px 28px -16px rgb(0 0 0 / 0.45);
+    transform: translate(-50%, -50%);
+  }
+
+  [data-design="refined"] .rf-repl-hub {
+    display: grid;
+    width: 4.75rem;
+    height: 4.75rem;
+    place-items: center;
+    border-radius: 1.25rem;
+  }
+
+  [data-design="refined"] .rf-repl-hub > img {
+    width: 2.25rem;
+    height: auto;
+  }
+
+  [data-design="refined"] .rf-repl-zone {
+    display: flex;
+    min-width: 7.5rem;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.625rem 0.75rem 0.75rem;
+    border-radius: 0.75rem;
+  }
+
+  [data-design="refined"] .rf-repl-zone-name {
+    color: var(--rf-muted);
+    font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+    font-size: 0.6875rem;
+    letter-spacing: 0.02em;
+  }
+
+  [data-design="refined"] .rf-repl-slots {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.25rem;
+  }
+
+  [data-design="refined"] .rf-repl-slots > i {
+    height: 0.5rem;
+    border-radius: 2px;
+    background-color: var(--rf-active);
+  }
+
+  [data-design="refined"] .rf-repl-slots > i.rf-repl-copy {
+    background-color: oklch(var(--p));
+  }
+
+  /* Motion: everything above is the resting state; these only add the
+     arrival on load and the pulses, so with no motion the page stands as
+     written. */
+  @media (prefers-reduced-motion: no-preference) {
+    [data-design="refined"] .rf-login-enter > * {
+      animation: rf-login-rise 520ms var(--rf-ease) both;
+      animation-delay: calc(260ms + var(--rf-step, 0) * 60ms);
+    }
+
+    /* The line above the heading comes with it, not after it. */
+    [data-design="refined"] .rf-login-enter > :first-child {
+      animation-delay: 0ms;
+    }
+
+    [data-design="refined"] .rf-login-enter > :nth-child(2) {
+      animation: none;
+    }
+
+    [data-design="refined"] .rf-login-enter > :nth-child(2) > span {
+      animation: rf-login-unmask 700ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+
+    [data-design="refined"] .rf-login-enter > :nth-child(3) { --rf-step: 1; }
+    [data-design="refined"] .rf-login-enter > :nth-child(4) { --rf-step: 2; }
+    [data-design="refined"] .rf-login-enter > :nth-child(5) { --rf-step: 3; }
+    [data-design="refined"] .rf-login-enter > :nth-child(6) { --rf-step: 4; }
+    [data-design="refined"] .rf-login-enter > :nth-child(n + 7) { --rf-step: 5; }
+
+    [data-design="refined"] .rf-repl {
+      animation: rf-login-settle 900ms var(--rf-ease) both;
+    }
+
+    [data-design="refined"] .rf-repl-pulse {
+      animation: rf-repl-pulse var(--rf-repl-run) cubic-bezier(0.45, 0, 0.25, 1) both;
+      animation-delay: calc(700ms + var(--i) * 260ms);
+    }
+
+    [data-design="refined"] .rf-repl-zone .rf-repl-copy {
+      animation: rf-repl-land var(--rf-repl-run) linear both;
+      animation-delay: calc(700ms + var(--i) * 260ms);
+    }
+
+    /* Pointing at the panel keeps the copies flowing. */
+    [data-design="refined"] .rf-login-panel:hover .rf-repl-pulse,
+    [data-design="refined"] .rf-login-panel:hover .rf-repl-copy {
+      animation-iteration-count: infinite;
+    }
+  }
+
+  @keyframes rf-login-rise {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+  }
+
+  @keyframes rf-login-unmask {
+    from {
+      transform: translateY(105%);
+    }
+  }
+
+  @keyframes rf-login-settle {
+    from {
+      transform: scale(0.98);
+    }
+  }
+
+  @keyframes rf-repl-pulse {
+    from {
+      stroke-dashoffset: 12;
+    }
+    70%,
+    to {
+      stroke-dashoffset: -112;
+    }
+  }
+
+  @keyframes rf-repl-land {
+    0%,
+    48% {
+      background-color: var(--rf-active);
+    }
+    60% {
+      background-color: oklch(var(--p));
+      box-shadow: 0 0 0 3px var(--rf-ring);
+    }
+    to {
+      background-color: oklch(var(--p));
+    }
   }
 }
 

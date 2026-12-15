@@ -18,7 +18,7 @@ const router = createBrowserRouter(
     {
       // The first-run wizard sits outside both layouts: each of them redirects
       // here while the instance has no users, so nesting it under one would
-      // loop. SetupPage brings its own centred shell and its own guard.
+      // loop. SetupPage brings its own screen and its own guard.
       path: "/setup",
       Component: SetupPage,
     },

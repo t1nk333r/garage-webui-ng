@@ -103,7 +103,10 @@ out here, so an agent working nearby doesn't fly blind:
   `data-theme`, and every rule in `src/app/refined.css` is scoped under
   `[data-design="refined"]`, so `original` must stay exactly the old look:
   style the refined design there or in `src/components/refined/`, never by
-  changing shared components unscoped. The theme also lives in `appStore`
+  changing shared components unscoped. Login and first-run setup are the
+  exception to shared pages: each picks its markup by design, the refined
+  pair drawn on `RefinedAuthShell` (`src/components/refined/refined-auth-shell.tsx`)
+  and the original keeping its card. The theme also lives in `appStore`
   (`src/stores/app-store.ts`, persisted per browser). Themes are
   daisyUI's plus the local default `dark-pastel`, all built in
   `tailwind.config.js` with

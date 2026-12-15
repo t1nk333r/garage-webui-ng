@@ -1,16 +1,20 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, UseMutationOptions, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { setupSchema } from "./schema";
 import api from "@/lib/api";
 import { toast } from "sonner";
 
+type SetupBody = z.infer<typeof setupSchema>;
+
 // Creating the first administrator also signs it in, so invalidating the auth
 // query is what moves the UI from the wizard into the app.
-export const useSetup = () => {
+export const useSetup = (
+  options?: Omit<UseMutationOptions<unknown, Error, SetupBody>, "mutationFn">
+) => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (body: z.infer<typeof setupSchema>) => {
+    mutationFn: async (body: SetupBody) => {
       return api.post("/setup", { body });
     },
     onSuccess: () => {
@@ -19,5 +23,6 @@ export const useSetup = () => {
     onError: (err) => {
       toast.error(err?.message || "Unknown error");
     },
+    ...options,
   });
 };
