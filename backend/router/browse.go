@@ -41,7 +41,7 @@ func (b *Browse) GetObjects(w http.ResponseWriter, r *http.Request) {
 		continuationToken = aws.String(next)
 	}
 
-	client, err := getS3Client(bucket)
+	client, err := getS3Client(utils.ClusterFrom(r.Context()), bucket)
 	if err != nil {
 		utils.ResponseError(w, err)
 		return
@@ -111,7 +111,7 @@ func (b *Browse) SearchObjects(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	client, err := getS3Client(bucket)
+	client, err := getS3Client(utils.ClusterFrom(r.Context()), bucket)
 	if err != nil {
 		utils.ResponseError(w, err)
 		return
@@ -183,7 +183,7 @@ func (b *Browse) GetOneObject(w http.ResponseWriter, r *http.Request) {
 	view := queryParams.Get("view") == "1"
 	download := queryParams.Get("dl") == "1"
 
-	client, err := getS3Client(bucket)
+	client, err := getS3Client(utils.ClusterFrom(r.Context()), bucket)
 	if err != nil {
 		utils.ResponseError(w, err)
 		return
@@ -346,7 +346,7 @@ func (b *Browse) PutObject(w http.ResponseWriter, r *http.Request) {
 		defer file.Close()
 	}
 
-	client, err := getS3Client(bucket)
+	client, err := getS3Client(utils.ClusterFrom(r.Context()), bucket)
 	if err != nil {
 		drainRequestBody(r)
 		utils.ResponseError(w, err)
@@ -377,7 +377,7 @@ func (b *Browse) PutObject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	notifyListing(bucket)
+	notifyListing(utils.ClusterFrom(r.Context()), bucket)
 	utils.ResponseSuccess(w, result)
 }
 
@@ -387,7 +387,7 @@ func (b *Browse) DeleteObject(w http.ResponseWriter, r *http.Request) {
 	recursive := r.URL.Query().Get("recursive") == "true"
 	isDirectory := strings.HasSuffix(key, "/")
 
-	client, err := getS3Client(bucket)
+	client, err := getS3Client(utils.ClusterFrom(r.Context()), bucket)
 	if err != nil {
 		utils.ResponseError(w, err)
 		return
@@ -441,7 +441,7 @@ func (b *Browse) DeleteObject(w http.ResponseWriter, r *http.Request) {
 			continuationToken = objects.NextContinuationToken
 		}
 
-		notifyListing(bucket)
+		notifyListing(utils.ClusterFrom(r.Context()), bucket)
 		utils.ResponseSuccess(w, map[string]any{"deleted": deleted, "errors": failed})
 		return
 	}
@@ -457,7 +457,7 @@ func (b *Browse) DeleteObject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	notifyListing(bucket)
+	notifyListing(utils.ClusterFrom(r.Context()), bucket)
 	utils.ResponseSuccess(w, res)
 }
 
@@ -485,7 +485,7 @@ func (b *Browse) BulkDeleteObjects(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	client, err := getS3Client(bucket)
+	client, err := getS3Client(utils.ClusterFrom(r.Context()), bucket)
 	if err != nil {
 		utils.ResponseError(w, err)
 		return
@@ -514,16 +514,17 @@ func (b *Browse) BulkDeleteObjects(w http.ResponseWriter, r *http.Request) {
 		deleted += len(res.Deleted)
 		failed = append(failed, deleteErrorsToList(res.Errors)...)
 	}
-	notifyListing(bucket)
+	notifyListing(utils.ClusterFrom(r.Context()), bucket)
 	utils.ResponseSuccess(w, map[string]any{"deleted": deleted, "errors": failed})
 }
 
 // downloadToken is what utils.Cache stores under downloadTokenCacheKey(token).
-// It is a bearer credential — short-lived, single-use, and bound to both the
-// bucket and the session that minted it — so a leaked archive URL cannot be
-// replayed or reused for a different bucket/user. Loosening any of those
+// It is a bearer credential — short-lived, single-use, and bound to the cluster,
+// bucket and session that minted it — so a leaked archive URL cannot be
+// replayed or reused for a different cluster, bucket or user. Loosening any of those
 // three properties makes the archive URL shareable.
 type downloadToken struct {
+	Cluster  string
 	Bucket   string
 	Keys     []string
 	Username string
@@ -582,6 +583,7 @@ func (b *Browse) CreateDownloadToken(w http.ResponseWriter, r *http.Request) {
 	username, _ := utils.Session.Get(r, "username").(string)
 
 	utils.Cache.Set(downloadTokenCacheKey(token), downloadToken{
+		Cluster:  utils.ClusterFrom(r.Context()).ID,
 		Bucket:   body.Bucket,
 		Keys:     body.Keys,
 		Username: username,
@@ -623,12 +625,12 @@ func (b *Browse) DownloadArchive(w http.ResponseWriter, r *http.Request) {
 	utils.Cache.Set(cacheKey, dl, -time.Second)
 
 	username, _ := utils.Session.Get(r, "username").(string)
-	if dl.Bucket != bucket || dl.Username != username {
+	if dl.Cluster != utils.ClusterFrom(r.Context()).ID || dl.Bucket != bucket || dl.Username != username {
 		utils.ResponseErrorStatus(w, fmt.Errorf("token is not valid for this bucket/user"), http.StatusForbidden)
 		return
 	}
 
-	client, err := getS3Client(bucket)
+	client, err := getS3Client(utils.ClusterFrom(r.Context()), bucket)
 	if err != nil {
 		utils.ResponseError(w, err)
 		return
@@ -848,7 +850,7 @@ func commonStringPrefix(a, b string) string {
 // GET /multipart/{bucket} — list unfinished multipart uploads for a bucket.
 func (b *Browse) ListMultipartUploads(w http.ResponseWriter, r *http.Request) {
 	bucket := r.PathValue("bucket")
-	client, err := getS3Client(bucket)
+	client, err := getS3Client(utils.ClusterFrom(r.Context()), bucket)
 	if err != nil {
 		utils.ResponseError(w, err)
 		return
@@ -881,7 +883,7 @@ func (b *Browse) ListMultipartUploads(w http.ResponseWriter, r *http.Request) {
 func (b *Browse) AbortMultipartUpload(w http.ResponseWriter, r *http.Request) {
 	bucket := r.PathValue("bucket")
 	q := r.URL.Query()
-	client, err := getS3Client(bucket)
+	client, err := getS3Client(utils.ClusterFrom(r.Context()), bucket)
 	if err != nil {
 		utils.ResponseError(w, err)
 		return
@@ -930,7 +932,8 @@ func (b *Browse) AbortMultipartUpload(w http.ResponseWriter, r *http.Request) {
 
 // GET /share/{bucket}/{key...}?expires=<seconds> — presigned GET link.
 func (b *Browse) ShareObject(w http.ResponseWriter, r *http.Request) {
-	if !utils.Garage.IsSharingEnabled() {
+	cluster := utils.ClusterFrom(r.Context())
+	if !cluster.IsSharingEnabled() {
 		utils.ResponseErrorStatus(w, fmt.Errorf("sharing is not enabled (set S3_PUBLIC_ENDPOINT_URL)"), http.StatusNotImplemented)
 		return
 	}
@@ -946,7 +949,7 @@ func (b *Browse) ShareObject(w http.ResponseWriter, r *http.Request) {
 		expires = max
 	}
 
-	client, err := getS3ClientForEndpoint(bucket, utils.Garage.GetS3PublicEndpoint())
+	client, err := getS3ClientForEndpoint(cluster, bucket, cluster.GetS3PublicEndpoint())
 	if err != nil {
 		utils.ResponseError(w, err)
 		return
@@ -1189,15 +1192,17 @@ func objectViewCSP(contentType string) string {
 	return "sandbox; frame-ancestors 'self'"
 }
 
-func getBucketCredentials(bucket string) (aws.CredentialsProvider, error) {
-	cacheKey := fmt.Sprintf("key:%s", bucket)
+func getBucketCredentials(cluster *utils.Cluster, bucket string) (aws.CredentialsProvider, error) {
+	// Keyed by cluster too: two clusters can each have a bucket of the same
+	// name, with different keys.
+	cacheKey := fmt.Sprintf("key:%s:%s", cluster.ID, bucket)
 	cacheData := utils.Cache.Get(cacheKey)
 
 	if cacheData != nil {
 		return cacheData.(aws.CredentialsProvider), nil
 	}
 
-	body, err := utils.Garage.Fetch("/v2/GetBucketInfo?globalAlias="+url.QueryEscape(bucket), &utils.FetchOptions{})
+	body, err := cluster.Fetch("/v2/GetBucketInfo?globalAlias="+url.QueryEscape(bucket), &utils.FetchOptions{})
 	if err != nil {
 		return nil, err
 	}
@@ -1215,7 +1220,7 @@ func getBucketCredentials(bucket string) (aws.CredentialsProvider, error) {
 			continue
 		}
 
-		body, err := utils.Garage.Fetch(fmt.Sprintf("/v2/GetKeyInfo?id=%s&showSecretKey=true", k.AccessKeyID), &utils.FetchOptions{})
+		body, err := cluster.Fetch(fmt.Sprintf("/v2/GetKeyInfo?id=%s&showSecretKey=true", k.AccessKeyID), &utils.FetchOptions{})
 		if err != nil {
 			return nil, err
 		}
@@ -1240,12 +1245,12 @@ func getBucketCredentials(bucket string) (aws.CredentialsProvider, error) {
 	return credential, nil
 }
 
-func getS3Client(bucket string) (*s3.Client, error) {
-	return getS3ClientForEndpoint(bucket, utils.Garage.GetS3Endpoint())
+func getS3Client(cluster *utils.Cluster, bucket string) (*s3.Client, error) {
+	return getS3ClientForEndpoint(cluster, bucket, cluster.GetS3Endpoint())
 }
 
-func getS3ClientForEndpoint(bucket, endpoint string) (*s3.Client, error) {
-	creds, err := getBucketCredentials(bucket)
+func getS3ClientForEndpoint(cluster *utils.Cluster, bucket, endpoint string) (*s3.Client, error) {
+	creds, err := getBucketCredentials(cluster, bucket)
 	if err != nil {
 		return nil, fmt.Errorf("cannot get credentials for bucket %s: %w", bucket, err)
 	}
@@ -1256,7 +1261,7 @@ func getS3ClientForEndpoint(bucket, endpoint string) (*s3.Client, error) {
 	// AWS config without BaseEndpoint
 	awsConfig := aws.Config{
 		Credentials: creds,
-		Region:      utils.Garage.GetS3Region(),
+		Region:      cluster.GetS3Region(),
 	}
 
 	// Build S3 client with custom endpoint resolver for proper signing
@@ -1266,7 +1271,7 @@ func getS3ClientForEndpoint(bucket, endpoint string) (*s3.Client, error) {
 		o.EndpointResolver = s3.EndpointResolverFunc(func(region string, opts s3.EndpointResolverOptions) (aws.Endpoint, error) {
 			return aws.Endpoint{
 				URL:           endpoint,
-				SigningRegion: utils.Garage.GetS3Region(),
+				SigningRegion: cluster.GetS3Region(),
 			}, nil
 		})
 	})

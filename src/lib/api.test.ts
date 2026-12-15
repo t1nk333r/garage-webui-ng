@@ -1,5 +1,27 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import api, { APIError, encodeObjectPath } from "@/lib/api";
+import api, { APIError, apiPath, apiUrl, encodeObjectPath } from "@/lib/api";
+import clusterStore from "@/stores/cluster-store";
+
+// Node 26 defines a global localStorage that is undefined without
+// --localstorage-file, and the persisted cluster store needs one before the
+// imports run — hence vi.hoisted.
+vi.hoisted(() => {
+  if (globalThis.localStorage) return;
+  const data = new Map<string, string>();
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (key: string) => data.get(key) ?? null,
+      setItem: (key: string, value: string) => void data.set(key, String(value)),
+      removeItem: (key: string) => void data.delete(key),
+      clear: () => data.clear(),
+      key: (index: number) => [...data.keys()][index] ?? null,
+      get length() {
+        return data.size;
+      },
+    },
+  });
+});
 
 type MockResponseInit = {
   status: number;
@@ -150,5 +172,61 @@ describe("api client end-to-end URL encoding", () => {
     const requestUrl = vi.mocked(fetch).mock.calls[0][0] as URL;
     expect(requestUrl.pathname).toBe("/api/browse/b/a%3Fb%23c.txt");
     expect(requestUrl.search).toBe("?view=1");
+  });
+});
+
+describe("cluster prefix", () => {
+  beforeEach(() => {
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      mockResponse({ status: 200, contentType: "application/json", body: {} })
+    );
+  });
+
+  afterEach(() => {
+    clusterStore.setCluster(null);
+    vi.restoreAllMocks();
+  });
+
+  const requestedPath = async (path: string) => {
+    vi.mocked(fetch).mockClear();
+    await api.get(path);
+    return (vi.mocked(fetch).mock.calls[0][0] as URL).pathname;
+  };
+
+  it("sends nothing extra for the primary cluster", async () => {
+    expect(await requestedPath("/v2/ListKeys")).toBe("/api/v2/ListKeys");
+    expect(apiPath("/browse/b/k.txt")).toBe("/api/browse/b/k.txt");
+  });
+
+  it("sends Garage requests and object links to the selected cluster", async () => {
+    clusterStore.setCluster("qassim");
+
+    expect(await requestedPath("/v2/ListKeys")).toBe("/api/c/qassim/v2/ListKeys");
+    expect(await requestedPath("/config")).toBe("/api/c/qassim/config");
+    expect(await requestedPath("/browse/b/" + encodeObjectPath("a?b.txt"))).toBe(
+      "/api/c/qassim/browse/b/a%3Fb.txt"
+    );
+    expect(apiPath("/browse/b/k.txt")).toBe("/api/c/qassim/browse/b/k.txt");
+    expect(new URL(apiUrl("/browse/b/k.txt")).pathname).toBe(
+      "/api/c/qassim/browse/b/k.txt"
+    );
+  });
+
+  it("keeps the web UI's own routes off the cluster", async () => {
+    clusterStore.setCluster("qassim");
+
+    for (const path of [
+      "/auth/status",
+      "/setup/status",
+      "/admin/users",
+      "/clusters",
+      "/update-check",
+      "/update/apply",
+    ]) {
+      expect(await requestedPath(path)).toBe("/api" + path);
+    }
+    // Only whole segments count: a bucket called "authors" is a Garage path.
+    expect(await requestedPath("/browse/authors")).toBe("/api/c/qassim/browse/authors");
+    expect(apiPath("/authors")).toBe("/api/c/qassim/authors");
   });
 });

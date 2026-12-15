@@ -2,7 +2,9 @@ import { PageContextProvider } from "@/context/page-context";
 import Router from "./router";
 import { Toaster } from "sonner";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useState } from "react";
+import { ReactNode, useState } from "react";
+import { useStore } from "zustand";
+import clusterStore from "@/stores/cluster-store";
 import ThemeProvider from "@/components/containers/theme-provider";
 import ErrorBoundary from "@/components/containers/error-boundary";
 import { installPreloadRecovery } from "@/lib/preload-recovery";
@@ -15,16 +17,24 @@ import "./styles.css";
 // scope so it is listening before any lazy route is requested.
 installPreloadRecovery();
 
-const App = () => {
+/** One query cache per cluster, so no page can show another cluster's data. */
+const ClusterQueryClient = ({ children }: { children: ReactNode }) => {
   const [queryClient] = useState(() => new QueryClient());
+  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+};
+
+const App = () => {
+  // Switching clusters remounts everything below with an empty cache: every
+  // query, form and open dialog belonged to the cluster just left.
+  const cluster = useStore(clusterStore, (s) => s.id);
 
   return (
     <PageContextProvider>
-      <QueryClientProvider client={queryClient}>
+      <ClusterQueryClient key={cluster ?? ""}>
         <ErrorBoundary>
           <Router />
         </ErrorBoundary>
-      </QueryClientProvider>
+      </ClusterQueryClient>
       <Toaster richColors />
       <ThemeProvider />
     </PageContextProvider>

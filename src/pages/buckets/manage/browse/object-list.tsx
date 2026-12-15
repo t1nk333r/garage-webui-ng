@@ -2,7 +2,7 @@ import { Alert, Loading, Table } from "react-daisyui";
 import { useBrowseObjects } from "./hooks";
 import { dayjs, readableBytes } from "@/lib/utils";
 import { Object } from "./types";
-import { API_URL } from "@/lib/api";
+import { apiPath } from "@/lib/api";
 import { ChevronDown, ChevronUp, CircleXIcon, Folder } from "lucide-react";
 import { useBucketContext } from "../context";
 import ObjectActions from "./object-actions";
@@ -126,7 +126,7 @@ const ObjectList = ({
     // exactly. The backend serves it as an attachment, so this is the
     // download path.
     // object.url arrives percent-encoded from the API; do not re-encode.
-    window.open(API_URL + object.url + "?view=1", "_blank");
+    window.open(apiPath(object.url) + "?view=1", "_blank");
   };
 
   return (

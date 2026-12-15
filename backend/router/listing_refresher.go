@@ -38,19 +38,26 @@ const defaultListingRefreshMinutes = 10
 // paths that never start one simply skip the notifications.
 var listingRefresh atomic.Pointer[listingRefresher]
 
+// listingKey names one bucket on one cluster: two clusters may each have a
+// bucket of the same name.
+type listingKey struct {
+	cluster string
+	bucket  string
+}
+
 // notifyListing asks for a refresh of bucket's listing pages soon. It never
 // blocks and does nothing when no refresher is running.
-func notifyListing(bucket string) {
+func notifyListing(cluster *utils.Cluster, bucket string) {
 	if lr := listingRefresh.Load(); lr != nil {
-		lr.Notify(bucket)
+		lr.Notify(cluster, bucket)
 	}
 }
 
 // listingPending reports whether a debounced refresh of bucket is queued or
 // running.
-func listingPending(bucket string) bool {
+func listingPending(cluster *utils.Cluster, bucket string) bool {
 	if lr := listingRefresh.Load(); lr != nil {
-		return lr.Pending(bucket)
+		return lr.Pending(cluster, bucket)
 	}
 	return false
 }
@@ -90,9 +97,9 @@ type listingRefresher struct {
 
 	mu      sync.Mutex
 	started bool
-	due     map[string]time.Time // bucket alias -> when its refresh runs
-	running map[string]bool
-	lastErr map[string]string // last logged problem per bucket alias
+	due     map[listingKey]time.Time // bucket -> when its refresh runs
+	running map[listingKey]bool
+	lastErr map[listingKey]string // last logged problem per bucket
 
 	wake     chan struct{}
 	sweeping atomic.Bool
@@ -104,9 +111,9 @@ func newListingRefresher(debounce, interval time.Duration) *listingRefresher {
 	return &listingRefresher{
 		debounce: debounce,
 		interval: interval,
-		due:      map[string]time.Time{},
-		running:  map[string]bool{},
-		lastErr:  map[string]string{},
+		due:      map[listingKey]time.Time{},
+		running:  map[listingKey]bool{},
+		lastErr:  map[listingKey]string{},
 		wake:     make(chan struct{}, 1),
 	}
 }
@@ -136,13 +143,13 @@ func (lr *listingRefresher) Stop() {
 // Notify schedules a refresh of bucket listingDebounce from now; another
 // notification before then pushes it back, so a burst of uploads costs one
 // refresh.
-func (lr *listingRefresher) Notify(bucket string) {
+func (lr *listingRefresher) Notify(cluster *utils.Cluster, bucket string) {
 	lr.mu.Lock()
 	if !lr.started {
 		lr.mu.Unlock()
 		return
 	}
-	lr.due[bucket] = time.Now().Add(lr.debounce)
+	lr.due[listingKey{cluster.ID, bucket}] = time.Now().Add(lr.debounce)
 	lr.mu.Unlock()
 	select {
 	case lr.wake <- struct{}{}:
@@ -150,11 +157,12 @@ func (lr *listingRefresher) Notify(bucket string) {
 	}
 }
 
-func (lr *listingRefresher) Pending(bucket string) bool {
+func (lr *listingRefresher) Pending(cluster *utils.Cluster, bucket string) bool {
 	lr.mu.Lock()
 	defer lr.mu.Unlock()
-	_, queued := lr.due[bucket]
-	return queued || lr.running[bucket]
+	key := listingKey{cluster.ID, bucket}
+	_, queued := lr.due[key]
+	return queued || lr.running[key]
 }
 
 func (lr *listingRefresher) loop(ctx context.Context) {
@@ -213,45 +221,50 @@ func (lr *listingRefresher) nextDue() (time.Time, bool) {
 
 func (lr *listingRefresher) fireDue(ctx context.Context) {
 	now := time.Now()
-	var ready []string
+	var ready []listingKey
 	lr.mu.Lock()
-	for bucket, at := range lr.due {
+	for key, at := range lr.due {
 		if !at.After(now) {
-			delete(lr.due, bucket)
-			lr.running[bucket] = true
-			ready = append(ready, bucket)
+			delete(lr.due, key)
+			lr.running[key] = true
+			ready = append(ready, key)
 		}
 	}
 	lr.mu.Unlock()
 
-	for _, bucket := range ready {
+	for _, key := range ready {
 		lr.wg.Add(1)
-		go func(bucket string) {
+		go func(key listingKey) {
 			defer lr.wg.Done()
 			defer func() {
 				lr.mu.Lock()
-				delete(lr.running, bucket)
+				delete(lr.running, key)
 				lr.mu.Unlock()
 			}()
-			lr.refreshAlias(ctx, bucket)
-		}(bucket)
+			lr.refreshAlias(ctx, key)
+		}(key)
 	}
 }
 
-func (lr *listingRefresher) refreshAlias(ctx context.Context, bucket string) {
-	info, err := fetchBucketByAlias(bucket)
-	if err != nil {
-		lr.report(bucket, err)
+func (lr *listingRefresher) refreshAlias(ctx context.Context, key listingKey) {
+	cluster := utils.ClusterByID(key.cluster)
+	if cluster == nil {
 		return
 	}
-	lr.refreshBucket(ctx, info, bucket, true)
+	info, err := fetchBucketByAlias(cluster, key.bucket)
+	if err != nil {
+		lr.report(key, err)
+		return
+	}
+	lr.refreshBucket(ctx, cluster, info, key.bucket, true)
 }
 
 // refreshBucket refreshes one bucket's pages if its listing is on. A refresh
 // that finds another run holding the lock is re-queued when requeue is set
 // (the change that triggered it may not be in the running pass), and
 // dropped otherwise (the sweep comes round again anyway).
-func (lr *listingRefresher) refreshBucket(ctx context.Context, info schema.Bucket, bucket string, requeue bool) {
+func (lr *listingRefresher) refreshBucket(ctx context.Context, cluster *utils.Cluster, info schema.Bucket, bucket string, requeue bool) {
+	key := listingKey{cluster.ID, bucket}
 	if !info.WebsiteAccess {
 		return
 	}
@@ -261,7 +274,7 @@ func (lr *listingRefresher) refreshBucket(ctx context.Context, info schema.Bucke
 	}
 	// A bucket without a read+write key cannot have a listing at all; that is
 	// not worth a log line on every sweep.
-	client, err := getS3Client(bucket)
+	client, err := getS3Client(cluster, bucket)
 	if err != nil {
 		return
 	}
@@ -269,7 +282,7 @@ func (lr *listingRefresher) refreshBucket(ctx context.Context, info schema.Bucke
 	unlock, ok := tryLockListing(info.ID)
 	if !ok {
 		if requeue {
-			lr.Notify(bucket)
+			lr.Notify(cluster, bucket)
 		}
 		return
 	}
@@ -279,7 +292,7 @@ func (lr *listingRefresher) refreshBucket(ctx context.Context, info schema.Bucke
 	defer cancel()
 	res, err := syncListing(syncCtx, client, bucket, indexDoc, listingUpdate, nil)
 	if errors.Is(err, errListingNotEnabled) || errors.Is(err, errListingConflict) {
-		lr.report(bucket, nil)
+		lr.report(key, nil)
 		return
 	}
 	if ctx.Err() != nil {
@@ -287,7 +300,7 @@ func (lr *listingRefresher) refreshBucket(ctx context.Context, info schema.Bucke
 		return
 	}
 	recordListingSync(info.ID, res.record(err))
-	lr.report(bucket, err)
+	lr.report(key, err)
 }
 
 func (lr *listingRefresher) startSweep(ctx context.Context) {
@@ -302,19 +315,30 @@ func (lr *listingRefresher) startSweep(ctx context.Context) {
 	}()
 }
 
-// sweep refreshes every bucket that has website access and a global alias.
+// sweep refreshes every bucket that has website access and a global alias,
+// on every cluster in turn.
 func (lr *listingRefresher) sweep(ctx context.Context) {
-	body, err := utils.Garage.Fetch("/v2/ListBuckets", &utils.FetchOptions{})
+	for _, cluster := range utils.Clusters() {
+		if ctx.Err() != nil {
+			return
+		}
+		lr.sweepCluster(ctx, cluster)
+	}
+}
+
+func (lr *listingRefresher) sweepCluster(ctx context.Context, cluster *utils.Cluster) {
+	clusterKey := listingKey{cluster: cluster.ID}
+	body, err := cluster.Fetch("/v2/ListBuckets", &utils.FetchOptions{})
 	if err != nil {
-		lr.report("", fmt.Errorf("cannot list buckets: %w", err))
+		lr.report(clusterKey, fmt.Errorf("cannot list buckets: %w", err))
 		return
 	}
 	var buckets []schema.GetBucketsRes
 	if err := json.Unmarshal(body, &buckets); err != nil {
-		lr.report("", fmt.Errorf("cannot list buckets: %w", err))
+		lr.report(clusterKey, fmt.Errorf("cannot list buckets: %w", err))
 		return
 	}
-	lr.report("", nil)
+	lr.report(clusterKey, nil)
 
 	infos := make([]*schema.Bucket, len(buckets))
 	sem := make(chan struct{}, maxBucketInfoConcurrency)
@@ -328,7 +352,7 @@ func (lr *listingRefresher) sweep(ctx context.Context) {
 		go func(i int, id string) {
 			defer wg.Done()
 			defer func() { <-sem }()
-			body, err := utils.Garage.Fetch("/v2/GetBucketInfo?id="+url.QueryEscape(id), &utils.FetchOptions{})
+			body, err := cluster.Fetch("/v2/GetBucketInfo?id="+url.QueryEscape(id), &utils.FetchOptions{})
 			if err != nil {
 				return
 			}
@@ -347,23 +371,23 @@ func (lr *listingRefresher) sweep(ctx context.Context) {
 		if info == nil || !info.WebsiteAccess {
 			continue
 		}
-		lr.refreshBucket(ctx, *info, buckets[i].GlobalAliases[0], false)
+		lr.refreshBucket(ctx, cluster, *info, buckets[i].GlobalAliases[0], false)
 	}
 }
 
 // report logs a bucket's refresh problem when it first appears, changes or
 // clears — not on every sweep while it persists.
-func (lr *listingRefresher) report(bucket string, err error) {
+func (lr *listingRefresher) report(key listingKey, err error) {
 	msg := ""
 	if err != nil {
 		msg = err.Error()
 	}
 	lr.mu.Lock()
-	prev := lr.lastErr[bucket]
+	prev := lr.lastErr[key]
 	if msg == "" {
-		delete(lr.lastErr, bucket)
+		delete(lr.lastErr, key)
 	} else {
-		lr.lastErr[bucket] = msg
+		lr.lastErr[key] = msg
 	}
 	lr.mu.Unlock()
 
@@ -371,8 +395,12 @@ func (lr *listingRefresher) report(bucket string, err error) {
 		return
 	}
 	name := "directory listing refresh"
-	if bucket != "" {
-		name = fmt.Sprintf("directory listing for bucket %q", bucket)
+	if key.bucket != "" {
+		name = fmt.Sprintf("directory listing for bucket %q", key.bucket)
+	}
+	// The primary's lines read as they always have.
+	if key.cluster != "" && key.cluster != utils.DefaultClusterID {
+		name = fmt.Sprintf("%s on cluster %q", name, key.cluster)
 	}
 	if msg == "" {
 		log.Printf("%s: working again", name)

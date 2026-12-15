@@ -87,6 +87,20 @@ func main() {
 		log.Printf("Cannot load garage config: %v", err)
 	}
 
+	// Further clusters, managed beside the primary (utils/clusters.go). A
+	// file the operator named but the process cannot use stops startup: a
+	// switcher missing a cluster would look like that cluster being down.
+	if path := os.Getenv("CLUSTERS_FILE"); path != "" {
+		extra, err := utils.LoadClusters(path)
+		if err != nil {
+			log.Fatalf("clusters: %v", err)
+		}
+		utils.SetExtraClusters(extra)
+		for _, c := range extra {
+			log.Printf("Cluster %q (%s): admin API %s", c.ID, c.Name, c.GetAdminEndpoint())
+		}
+	}
+
 	basePath := os.Getenv("BASE_PATH")
 	host := utils.GetEnv("HOST", "0.0.0.0")
 	port := utils.GetEnv("PORT", "3909")

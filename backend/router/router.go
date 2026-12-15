@@ -5,7 +5,7 @@ import (
 	"net/http"
 )
 
-func HandleApiRouter() *http.ServeMux {
+func HandleApiRouter() http.Handler {
 	mux := http.NewServeMux()
 
 	auth := &Auth{}
@@ -44,6 +44,7 @@ func HandleApiRouter() *http.ServeMux {
 
 	config := &Config{}
 	router.HandleFunc("GET /config", config.GetAll)
+	router.HandleFunc("GET /clusters", config.GetClusters)
 
 	// Registered on the inner router, not mux, so it inherits AuthMiddleware —
 	// an unauthenticated caller must not be able to make this service emit
@@ -102,5 +103,9 @@ func HandleApiRouter() *http.ServeMux {
 	// three — it is exempt from the token check in any case, being the one
 	// write a caller makes before it has a session.
 	mux.Handle("/", middleware.AuditLog(middleware.CSRF(middleware.AuthMiddleware(router))))
-	return mux
+
+	// ClusterSelect is outside everything, so /c/<id>/... reaches every route
+	// above, the login and the middleware chain with the prefix already gone
+	// (middleware/cluster.go).
+	return middleware.ClusterSelect(mux)
 }

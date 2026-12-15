@@ -54,7 +54,7 @@ func parsePromMetrics(body []byte, want []string) map[string]float64 {
 
 // GET /metrics — curated, JSON-shaped subset of Garage's Prometheus metrics.
 func (m *Metrics) Get(w http.ResponseWriter, r *http.Request) {
-	body, err := utils.Garage.FetchMetrics()
+	body, err := utils.ClusterFrom(r.Context()).FetchMetrics()
 	if err != nil {
 		utils.ResponseError(w, err)
 		return

@@ -15,11 +15,40 @@ import (
 	"github.com/pelletier/go-toml/v2"
 )
 
-type garage struct {
+// Cluster is one Garage cluster this UI manages. The primary cluster is
+// Garage: it reads garage.toml (CONFIG_PATH) and the environment at call time,
+// exactly as a single-cluster install always has. Further clusters come from
+// CLUSTERS_FILE (clusters.go) and carry fixed settings; they never consult the
+// environment, so API_ADMIN_KEY and friends can only ever reach the primary.
+type Cluster struct {
+	// ID addresses the cluster in API paths (/api/c/<id>/...). Name is what
+	// the cluster switcher shows.
+	ID   string
+	Name string
+
+	// Config is the primary's parsed garage.toml. For a cluster from
+	// CLUSTERS_FILE it is filled from that file's entry, so the browser-safe
+	// projection in GET /config works the same way for every cluster.
 	Config schema.Config
+
+	// fixed is nil for the primary and set for every cluster from
+	// CLUSTERS_FILE.
+	fixed *clusterSettings
 }
 
-var Garage = &garage{}
+// clusterSettings are the resolved settings of a cluster from CLUSTERS_FILE.
+type clusterSettings struct {
+	adminURL     string
+	adminToken   string
+	metricsToken string
+	s3URL        string
+	s3Region     string
+	s3PublicURL  string
+	webPublicURL string
+}
+
+// Garage is the primary cluster.
+var Garage = &Cluster{ID: DefaultClusterID}
 
 // adminHTTPClient is shared across all admin API calls so connections are
 // reused. The timeout bounds a Garage node that accepts connections but never
@@ -28,7 +57,7 @@ var adminHTTPClient = &http.Client{
 	Timeout: 30 * time.Second,
 }
 
-func (g *garage) LoadConfig() error {
+func (g *Cluster) LoadConfig() error {
 	path := GetEnv("CONFIG_PATH", "/etc/garage.toml")
 	data, err := os.ReadFile(path)
 
@@ -47,7 +76,10 @@ func (g *garage) LoadConfig() error {
 	return nil
 }
 
-func (g *garage) GetAdminEndpoint() string {
+func (g *Cluster) GetAdminEndpoint() string {
+	if g.fixed != nil {
+		return g.fixed.adminURL
+	}
 	// TrimRight: callers concatenate a leading-slash path onto this
 	// (Fetch does fmt.Sprintf("%s%s", ...)), so an operator's trailing
 	// slash would silently produce "//v2/ListBuckets" and break every
@@ -68,7 +100,10 @@ func (g *garage) GetAdminEndpoint() string {
 	return endpoint
 }
 
-func (g *garage) GetS3Endpoint() string {
+func (g *Cluster) GetS3Endpoint() string {
+	if g.fixed != nil {
+		return g.fixed.s3URL
+	}
 	// TrimRight for the same reason as GetAdminEndpoint.
 	endpoint := strings.TrimRight(os.Getenv("S3_ENDPOINT_URL"), "/")
 	if len(endpoint) > 0 {
@@ -88,7 +123,13 @@ func (g *garage) GetS3Endpoint() string {
 
 // GetS3PublicEndpoint returns the endpoint used to SIGN share links — it must be
 // reachable by link recipients. Falls back to the internal S3 endpoint.
-func (g *garage) GetS3PublicEndpoint() string {
+func (g *Cluster) GetS3PublicEndpoint() string {
+	if g.fixed != nil {
+		if g.fixed.s3PublicURL != "" {
+			return g.fixed.s3PublicURL
+		}
+		return g.fixed.s3URL
+	}
 	if ep := strings.TrimRight(os.Getenv("S3_PUBLIC_ENDPOINT_URL"), "/"); ep != "" {
 		return ep
 	}
@@ -98,7 +139,10 @@ func (g *garage) GetS3PublicEndpoint() string {
 // IsSharingEnabled reports whether a public S3 endpoint is explicitly configured.
 // Presigned share links are only offered when it is (an internal-only endpoint
 // produces links unreachable to external recipients).
-func (g *garage) IsSharingEnabled() bool {
+func (g *Cluster) IsSharingEnabled() bool {
+	if g.fixed != nil {
+		return g.fixed.s3PublicURL != ""
+	}
 	// Trimmed the same way GetS3PublicEndpoint reads it, so the two cannot
 	// disagree: a value of "/" must not report sharing as configured while
 	// the endpoint silently falls back to the internal one.
@@ -117,11 +161,17 @@ func (g *garage) IsSharingEnabled() bool {
 // path style, the bucket name becomes the first path segment. The frontend
 // (src/lib/website.ts) performs the substitution; this only transports the
 // value.
-func (g *garage) GetWebPublicURL() string {
+func (g *Cluster) GetWebPublicURL() string {
+	if g.fixed != nil {
+		return g.fixed.webPublicURL
+	}
 	return strings.TrimRight(os.Getenv("S3_WEB_PUBLIC_URL"), "/")
 }
 
-func (g *garage) GetS3Region() string {
+func (g *Cluster) GetS3Region() string {
+	if g.fixed != nil {
+		return g.fixed.s3Region
+	}
 	endpoint := os.Getenv("S3_REGION")
 	if len(endpoint) > 0 {
 		return endpoint
@@ -132,7 +182,10 @@ func (g *garage) GetS3Region() string {
 	return g.Config.S3API.S3Region
 }
 
-func (g *garage) GetAdminKey() string {
+func (g *Cluster) GetAdminKey() string {
+	if g.fixed != nil {
+		return g.fixed.adminToken
+	}
 	key := GetSecretEnv("API_ADMIN_KEY")
 	if len(key) > 0 {
 		return key
@@ -147,7 +200,7 @@ type FetchOptions struct {
 	Headers map[string]string
 }
 
-func (g *garage) Fetch(url string, options *FetchOptions) ([]byte, error) {
+func (g *Cluster) Fetch(url string, options *FetchOptions) ([]byte, error) {
 	var reqBody io.Reader
 	reqUrl := fmt.Sprintf("%s%s", g.GetAdminEndpoint(), url)
 	method := http.MethodGet
@@ -218,14 +271,21 @@ func (g *garage) Fetch(url string, options *FetchOptions) ([]byte, error) {
 	return body, nil
 }
 
+func (g *Cluster) metricsToken() string {
+	if g.fixed != nil {
+		return g.fixed.metricsToken
+	}
+	return g.Config.Admin.MetricsToken
+}
+
 // FetchMetrics fetches Garage's Prometheus /metrics endpoint using the
 // metrics_token (distinct from the admin token). Returns the raw text body.
-func (g *garage) FetchMetrics() ([]byte, error) {
+func (g *Cluster) FetchMetrics() ([]byte, error) {
 	req, err := http.NewRequest(http.MethodGet, g.GetAdminEndpoint()+"/metrics", nil)
 	if err != nil {
 		return nil, err
 	}
-	if t := g.Config.Admin.MetricsToken; t != "" {
+	if t := g.metricsToken(); t != "" {
 		req.Header.Set("Authorization", "Bearer "+t)
 	}
 	res, err := adminHTTPClient.Do(req)

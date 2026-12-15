@@ -22,10 +22,28 @@ var AppVersion = "dev"
 // every self-update path must refuse to run — see selfupdate.go.
 var ReleasePublicKey string
 
+// GET /config — the browser-safe settings of the cluster the request is
+// addressed to.
 func (c *Config) GetAll(w http.ResponseWriter, r *http.Request) {
-	resp := schema.NewConfigResponse(utils.Garage.Config)
-	resp.Sharing = utils.Garage.IsSharingEnabled()
-	resp.S3Web.PublicURL = utils.Garage.GetWebPublicURL()
+	cluster := utils.ClusterFrom(r.Context())
+	resp := schema.NewConfigResponse(cluster.Config)
+	resp.Sharing = cluster.IsSharingEnabled()
+	resp.S3Web.PublicURL = cluster.GetWebPublicURL()
 	resp.Version = AppVersion
 	utils.ResponseSuccess(w, resp)
+}
+
+// GET /clusters — the clusters this UI manages, the primary first, for the
+// cluster switcher. IDs and names only: endpoints and tokens stay here.
+func (c *Config) GetClusters(w http.ResponseWriter, r *http.Request) {
+	all := utils.Clusters()
+	out := make([]schema.ClusterInfo, 0, len(all))
+	for _, cl := range all {
+		out = append(out, schema.ClusterInfo{
+			ID:      cl.ID,
+			Name:    cl.DisplayName(),
+			Primary: cl.ID == utils.DefaultClusterID,
+		})
+	}
+	utils.ResponseSuccess(w, out)
 }

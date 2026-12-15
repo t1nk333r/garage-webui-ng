@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { useNodeInfo } from "@/pages/cluster/hooks";
 import { BookOpen, Github } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
+import ClusterSwitcher from "../containers/cluster-switcher";
 import LogoutButton from "../containers/logout-button";
 import { isNavItemActive, navGroups } from "./nav";
 
@@ -27,6 +28,8 @@ const ModernSidebar = () => {
           WebUI-NG
         </span>
       </Link>
+
+      <ClusterSwitcher className="mx-3 mt-3" />
 
       <nav
         aria-label="Main"

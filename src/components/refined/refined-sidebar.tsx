@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { useNodeInfo } from "@/pages/cluster/hooks";
 import { BookOpen, Github, Settings } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
+import ClusterSwitcher from "../containers/cluster-switcher";
 import LogoutButton from "../containers/logout-button";
 import { isNavItemActive, navGroups } from "../modern/nav";
 
@@ -36,6 +37,8 @@ const RefinedSidebar = () => {
           <span className="rf-muted ml-1.5 font-medium">WebUI-NG</span>
         </span>
       </Link>
+
+      <ClusterSwitcher className="mx-2 mt-2" />
 
       <nav aria-label="Main" className="flex-1 space-y-5 overflow-y-auto px-2 py-4">
         {navGroups.map((group, index) => (
