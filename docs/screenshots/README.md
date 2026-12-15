@@ -6,7 +6,7 @@ default Refined design and Dark Pastel theme. `dashboard-light.png` and
 `browse-light.png` use the Pastel theme. `dashboard-activity-dark.png` is the
 dashboard scrolled down to the Cluster activity panel.
 `directory-listing.png` shows a generated directory listing page and is
-smaller, at 2200x800.
+smaller, at 2200x1240 (a 1100x620 viewport at scale 2).
 The `mobile-*.png` images are a phone at a 390x844 viewport with a device
 scale factor of 3, which gives 1170x2532 PNGs. `setup-wizard.png` was taken
 with the hostname `garage.example.com` pointed at the local server, so the

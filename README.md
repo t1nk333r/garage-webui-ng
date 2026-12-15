@@ -299,8 +299,12 @@ document. Anonymous visitors cannot list a bucket. So a website bucket returns
 
 Turn on **Directory listing** in the bucket's website settings and the web UI
 writes an `index.html` into every folder. Each page lists the folder's
-subfolders and files with their size and date, like an nginx autoindex.
-Clicking a column header sorts by name, size or date, and folders stay on top.
+subfolders, with how many items each holds, and its files with their size and
+date, like an nginx autoindex with an icon for each kind of file. A breadcrumb
+links back up to the bucket. Clicking a column header sorts by name, size or
+date, and folders stay on top. A folder with eight or more entries also gets a
+filter box (press `/` to focus it). On a phone, each row puts the size and date
+under the name.
 The pages use the colors of a web UI theme, either the one you are using when
 you publish the listing or another chosen under **Page theme**. They can
 instead follow each visitor's light or dark preference.

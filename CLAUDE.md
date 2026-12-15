@@ -144,14 +144,18 @@ out here, so an agent working nearby doesn't fly blind:
   `TestListing*RechecksOwnership` fail if either check is dropped.
   Background runs never create the root page, which is what keeps a
   concurrent disable from being undone. The page's one script (column
-  sorting, `listingScript`) runs only because the meta CSP names its SHA-256;
+  sorting and the name filter, `listingScript`) runs only because the meta CSP names its SHA-256;
   html/template strips JS comments, so the script must contain none —
   `TestListingPageScriptMatchesItsHash` fails if the two drift. Page colors
   come from a web UI theme that the browser reads off daisyUI's compiled
   variables (`listing-theme.ts`) and sends with `PUT /listing`; the backend
   never knows the themes. `listing_theme.go` admits only OKLCH triples, stores
   the theme as page metadata, and re-validates it in `listingThemeCSS`
-  because that output bypasses template escaping.
+  because that output bypasses template escaping. Every other shade on the
+  page is `color-mix`ed from those few variables, so a new color must be too.
+  A folder row's item count comes from the tree, so adding a file rewrites
+  its parent folder's page as well; any template change rewrites every page
+  once, capped per run by `listingMaxWrites`.
 - **Host updater.** `contrib/garage-update/` is plain bash with no build step:
   `garage-update` updates Garage and WebUI-NG on a systemd binary install
   (verify → back up → swap → health check → automatic rollback) and
