@@ -25,6 +25,9 @@ type Cluster struct {
 	// the cluster switcher shows.
 	ID   string
 	Name string
+	// Source says where the settings come from: SourcePrimary, SourceFile or
+	// SourceSettings.
+	Source string
 
 	// Config is the primary's parsed garage.toml. For a cluster from
 	// CLUSTERS_FILE it is filled from that file's entry, so the browser-safe
@@ -48,7 +51,7 @@ type clusterSettings struct {
 }
 
 // Garage is the primary cluster.
-var Garage = &Cluster{ID: DefaultClusterID}
+var Garage = &Cluster{ID: DefaultClusterID, Source: SourcePrimary}
 
 // adminHTTPClient is shared across all admin API calls so connections are
 // reused. The timeout bounds a Garage node that accepts connections but never

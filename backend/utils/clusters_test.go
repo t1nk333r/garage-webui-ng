@@ -101,7 +101,7 @@ func TestLoadClustersRejects(t *testing.T) {
 		{"no id", base(ok), "id must be"},
 		{"upper-case id", base("id = \"Qassim\"\n" + ok), "id must be"},
 		{"id with a slash", base("id = \"a/b\"\n" + ok), "id must be"},
-		{"the primary's id", base("id = \"default\"\n" + ok), "used twice"},
+		{"the primary's id", base("id = \"default\"\n" + ok), "is the primary cluster's"},
 		{"a repeated id", base("id = \"x\"\n"+ok) + base("id = \"x\"\n"+ok), "used twice"},
 		{"no admin_url", base("id = \"x\"\nadmin_token = \"s3cr3t-value\"\ns3_url = \"http://a:3900\"\n"), "admin_url is required"},
 		{"no s3_url", base("id = \"x\"\nadmin_token = \"s3cr3t-value\"\nadmin_url = \"http://a:3903\"\n"), "s3_url is required"},

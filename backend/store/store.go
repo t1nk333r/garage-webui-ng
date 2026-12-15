@@ -1,7 +1,8 @@
 // Package store owns the only persistent state this service has: the user
-// database. Everything else here is a stateless gateway to a Garage cluster,
-// so this package is deliberately small — a SQLite file, a hand-rolled
-// migrator, and CRUD over one table.
+// database, which also holds the Garage clusters added in Settings.
+// Everything else here is a stateless gateway to Garage, so this package is
+// deliberately small — a SQLite file, a hand-rolled migrator, and CRUD over
+// two tables.
 package store
 
 import (
@@ -147,6 +148,22 @@ var migrations = []string{
 	// 3 — one provider identity can belong to one account only. Partial, so
 	// the many unlinked rows (NULL) do not collide with each other.
 	`CREATE UNIQUE INDEX users_oidc_subject ON users (oidc_subject) WHERE oidc_subject IS NOT NULL`,
+
+	// 4 — Garage clusters added in Settings (clusters.go). admin_token_enc is
+	// the admin token sealed by cluster_secret.go, never the token itself.
+	`CREATE TABLE clusters (
+		id              TEXT PRIMARY KEY,
+		name            TEXT NOT NULL,
+		admin_url       TEXT NOT NULL,
+		s3_url          TEXT NOT NULL,
+		s3_region       TEXT NOT NULL DEFAULT '',
+		s3_public_url   TEXT NOT NULL DEFAULT '',
+		web_public_url  TEXT NOT NULL DEFAULT '',
+		admin_token_enc TEXT NOT NULL,
+		created_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		updated_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		updated_by      TEXT NOT NULL DEFAULT ''
+	)`,
 }
 
 // migrate applies every migration newer than the recorded schema version,

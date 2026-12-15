@@ -42,6 +42,15 @@ func HandleApiRouter() http.Handler {
 	router.HandleFunc("POST /admin/users/{id}/reset-password", adminUsers.ResetPassword)
 	router.HandleFunc("DELETE /admin/users/{id}/oidc", adminUsers.UnlinkOIDC)
 
+	// Clusters added in Settings (admin_clusters.go). Same guards as the user
+	// routes above, for the same reason: these hold admin tokens.
+	adminClusters := &AdminClusters{}
+	router.HandleFunc("GET /admin/clusters", adminClusters.List)
+	router.HandleFunc("POST /admin/clusters", adminClusters.Create)
+	router.HandleFunc("POST /admin/clusters/test", adminClusters.Test)
+	router.HandleFunc("PATCH /admin/clusters/{id}", adminClusters.Update)
+	router.HandleFunc("DELETE /admin/clusters/{id}", adminClusters.Delete)
+
 	config := &Config{}
 	router.HandleFunc("GET /config", config.GetAll)
 	router.HandleFunc("GET /clusters", config.GetClusters)
