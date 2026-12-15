@@ -110,8 +110,8 @@ func listingThemeFromMeta(meta map[string]string) schema.DirectoryListingTheme {
 
 // listingDefaultThemeCSS is the built-in palette. It follows the visitor's
 // own light or dark preference.
-const listingDefaultThemeCSS = `:root{color-scheme:light dark;--fg:#1f2328;--muted:#59636e;--bg:#fff;--line:#d1d9e0;--link:#0969da;--hover:#f6f8fa;--accent:#0969da}
-@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bg:#0d1117;--line:#30363d;--link:#4493f8;--hover:#151b23;--accent:#4493f8}}`
+const listingDefaultThemeCSS = `:root{color-scheme:light dark;--fg:#16181d;--muted:#5d6370;--bg:#fff;--line:#e2e5ea;--link:#16181d;--hover:#f4f5f7;--accent:#2563eb}
+@media (prefers-color-scheme:dark){:root{--fg:#e8eaef;--muted:#949baa;--bg:#0e1014;--line:#262a32;--link:#e8eaef;--hover:#161920;--accent:#6ea2ff}}`
 
 // listingThemeCSS is the :root rule for t, the one part of the stylesheet
 // that varies. It mirrors how the web UI's object browser looks: names in

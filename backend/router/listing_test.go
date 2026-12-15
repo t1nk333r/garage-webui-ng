@@ -112,7 +112,7 @@ func TestListingEnableEmptyBucket(t *testing.T) {
 	mustListing(t, http.MethodPut, bucket, http.StatusOK)
 
 	body := assertGenerated(t, f, "index.html")
-	for _, want := range []string{"<title>Index of /</title>", "This folder is empty.", "Content-Security-Policy"} {
+	for _, want := range []string{"<title>Index of / · listing-empty</title>", "This folder is empty.", "Content-Security-Policy"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("root page lacks %q", want)
 		}
@@ -156,7 +156,12 @@ func TestListingWritesAPagePerFolder(t *testing.T) {
 	}
 
 	root := assertGenerated(t, f, "index.html")
-	for _, want := range []string{`href="./hp/"`, `href="./odd/"`, `href="./only-marker/"`, `href="./a.mp3"`} {
+	for _, want := range []string{
+		`href="./hp/"`, `href="./odd/"`, `href="./only-marker/"`, `href="./a.mp3"`,
+		// A folder row counts what the folder holds: hp/ has deep/ and x.png.
+		`<span class="nm">hp<span class="sl">/</span></span></a></td><td class="s">2 items</td>`,
+		`<span class="ic k-audio">`,
+	} {
 		if !strings.Contains(root, want) {
 			t.Errorf("root page lacks %s", want)
 		}
@@ -168,9 +173,10 @@ func TestListingWritesAPagePerFolder(t *testing.T) {
 
 	deep := assertGenerated(t, f, "hp/deep/index.html")
 	for _, want := range []string{
-		`<title>Index of /hp/deep/</title>`,
-		`<a href="../../">/</a><a href="../">hp/</a><a href="./">deep/</a>`,
-		`<a href="../"><svg class="i d" aria-hidden="true"><use href="#i-d"/></svg>../</a>`,
+		`<title>Index of /hp/deep/ · listing-folders</title>`,
+		`<h1>deep</h1>`,
+		`<li><a href="../../">listing-folders</a></li><li><a href="../">hp</a></li><li><a href="./" aria-current="page">deep</a></li>`,
+		`<tr class="up"><td class="n"><a href="../">`,
 		`href="./y.png"`,
 	} {
 		if !strings.Contains(deep, want) {
@@ -210,7 +216,7 @@ func TestListingWritesAPagePerFolder(t *testing.T) {
 // renderSampleListingPage renders hp/ holding a folder and one file.
 func renderSampleListingPage(t *testing.T) string {
 	t.Helper()
-	page, err := renderListingPage(&listingFolder{
+	page, err := renderListingPage("site", nil, &listingFolder{
 		prefix:  "hp/",
 		folders: map[string]bool{"deep": true},
 		files:   []listingFile{{name: "x.png", size: 2048, modified: time.Unix(1700000000, 0)}},
@@ -249,8 +255,9 @@ func TestListingPageRowsCarrySortKeys(t *testing.T) {
 		t.Errorf("parent row at %d, entries body at %d: the parent link must come before the sortable rows", parent, entries)
 	}
 	for _, want := range []string{
-		`<tr><td class="n"><a href="./deep/"><svg class="i d" aria-hidden="true"><use href="#i-d"/></svg>deep/</a>`,
-		`<tr data-size="2048" data-time="1700000000"><td class="n"><a href="./x.png"><svg class="i f" aria-hidden="true"><use href="#i-f"/></svg>x.png</a>`,
+		`<tr><td class="n"><a href="./deep/"><span class="ic k-dir"><svg class="i" aria-hidden="true"><use href="#i-dir"/></svg></span><span class="nm">deep<span class="sl">/</span></span></a></td><td class="s"></td>`,
+		`<tr data-size="2048" data-time="1700000000"><td class="n"><a href="./x.png"><span class="ic k-image"><svg class="i" aria-hidden="true"><use href="#i-image"/></svg></span><span class="nm">x.png</span></a>`,
+		`<time datetime="2023-11-14T22:13:20Z">2023-11-14 22:13</time>`,
 		`<th scope="col" data-sort="name" aria-sort="ascending">Name</th>`,
 		`data-sort="size"`,
 		`data-sort="time"`,
