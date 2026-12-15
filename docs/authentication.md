@@ -405,6 +405,102 @@ default `SESSION_LIFETIME_HOURS`.
 Renames and password resets never take away administrative access, so the
 lockout guards never block them.
 
+### 6.4a Cluster administration
+
+The clusters an administrator adds in Settings → Clusters. Same guards as user
+administration: an `admin` session on every route, CSRF on every write, and a
+viewer gets `403` from the middleware before any handler runs. Every write is
+in the audit log; no log line ever carries a token.
+
+A cluster object looks like this:
+
+```json
+{
+  "id": "qassim",
+  "name": "Qassim",
+  "source": "settings",
+  "editable": true,
+  "adminUrl": "http://10.10.10.9:3903",
+  "s3Url": "http://10.10.10.9:3900",
+  "s3Region": "garage",
+  "s3PublicUrl": "",
+  "webPublicUrl": "",
+  "problem": "the token was sealed with a different key than /data/cluster-secret.key; enter it again, or restore the old key file",
+  "createdAt": "2026-12-15T12:00:00Z",
+  "updatedAt": "2026-12-15T12:00:00Z",
+  "updatedBy": "alice"
+}
+```
+
+`source` is `primary` (garage.toml and the environment), `file`
+(`CLUSTERS_FILE`) or `settings` (added here); only `settings` clusters are
+`editable`. `problem` is present only when a `settings` cluster could not be
+loaded, and such a cluster is left out of the switcher until it is fixed. The
+object has no token field of any kind.
+
+| `GET /api/admin/clusters` | |
+|---|---|
+| Request | no body |
+| Success | `200` with an array of cluster objects: the primary, then `CLUSTERS_FILE` ones, then the ones added here in the order added |
+| Errors | `401`, `403`, `500` |
+
+| `POST /api/admin/clusters/test` | |
+|---|---|
+| CSRF | required |
+| Request | `{"adminUrl": "...", "adminToken": "...", "s3Url": "..."}`, or `{"id": "..."}` to check a configured cluster with what the server holds. With an `id`, any other field given replaces that cluster's, and an empty `adminToken` keeps its token. |
+| Success | `200` with `{"admin": "ok"\|"unreachable"\|"token_refused"\|"error", "adminStatus": 403, "s3": "ok"\|"unreachable", "garageVersion": "v2.6.0", "health": "healthy", "connectedNodes": 1, "knownNodes": 1}` |
+| `400` | `invalid request body`, an invalid URL, `unknown cluster "x"` |
+| Errors | `401`, `403`, `500` |
+
+The test follows no redirects, gives up after 5 seconds per request, and returns
+statuses only, never what the remote answered, so it cannot be used to read
+pages through this server.
+
+| `POST /api/admin/clusters` | |
+|---|---|
+| CSRF | required |
+| Request | `{"id": "...", "name": "...", "adminUrl": "...", "adminToken": "...", "s3Url": "...", "s3Region": "...", "s3PublicUrl": "...", "webPublicUrl": "..."}`. `id` is 1–32 lower-case letters, digits and dashes; the last three fields are optional. |
+| Success | `200` with the cluster object |
+| `400` | `invalid request body`, an invalid field, `id "default" is the primary cluster's` |
+| `409` | `the id "x" is already in use` |
+| `422` | the cluster did not pass the connection test: `the admin API refused the token (HTTP 403)`, `cannot reach the admin API at …`, `cannot reach the S3 API at …` |
+| Errors | `401`, `403`, `500` |
+
+| `PATCH /api/admin/clusters/{id}` | |
+|---|---|
+| CSRF | required |
+| Request | the same fields as `POST` except `id`, which never changes. An empty `adminToken` keeps the stored token. |
+| Success | `200` with the cluster object |
+| `400` | as `POST`, and `enter the admin token: …` when the stored token no longer opens |
+| `403` | the cluster is the primary or from `CLUSTERS_FILE`; change it where it is defined |
+| `404` | `cluster not found` |
+| `422` | as `POST` |
+| Errors | `401`, `500` |
+
+| `DELETE /api/admin/clusters/{id}` | |
+|---|---|
+| CSRF | required |
+| Request | no body |
+| Success | `200` with `true`. The cluster itself is not touched; this instance stops managing it. |
+| `403` | the primary or a `CLUSTERS_FILE` cluster |
+| `404` | `cluster not found` |
+| Errors | `401`, `500` |
+
+Changes apply at once, without a restart, and drop the bucket keys cached for
+that cluster.
+
+**How the tokens are stored.** Each admin token is encrypted with AES-256-GCM,
+bound to its cluster's ID, before it is written to the `clusters` table. The key
+is read from `CLUSTER_SECRET_KEY_FILE` when that is set (the file must exist:
+the app never creates a key at a path you named), and otherwise from
+`cluster-secret.key` beside the database, created with mode `0600` the first
+time a cluster is added. That protects a copy of the database on its own, such
+as a backup or a dump. It does not protect against anyone who can also read the
+key file, such as root on the host or a copy of the whole data directory, so
+for real separation keep the key elsewhere, for instance as a Docker secret
+named by `CLUSTER_SECRET_KEY_FILE`. Lose the key, and every added cluster shows
+`problem` until its token is entered again; nothing else breaks.
+
 ### 6.5 No endpoint returns a password
 
 `store.User.PasswordHash` carries the `json:"-"` tag. That tag is the single
@@ -415,6 +511,10 @@ administration handlers replace JSON decoder errors with a flat
 `invalid request body`, because the decoder can quote the request body, and
 the password is in the body. Login is the exception. A login body that fails
 to decode gets a `500` with the decoder's own message.
+
+The same holds for cluster admin tokens: `store.StoredCluster.AdminTokenEnc`
+carries `json:"-"`, and the tests check raw bodies for both the token and its
+sealed form. The cluster handlers flatten decoder errors the same way.
 
 ---
 

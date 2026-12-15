@@ -1,18 +1,19 @@
 import TabView, { Tab } from "@/components/containers/tab-view";
 import Page from "@/context/page-context";
-import { InfoIcon, PaletteIcon, UserIcon, UsersIcon } from "lucide-react";
+import { InfoIcon, PaletteIcon, ServerIcon, UserIcon, UsersIcon } from "lucide-react";
 import AboutTab from "./about-tab";
 import AccountTab from "./account-tab";
 import AppearanceTab from "./appearance-tab";
+import ClustersTab from "./clusters-tab";
 import UsersTab from "./users-tab";
 
 // One entry per settings section. TabView keys the visible tab off the `tab`
 // search param, so adding a section is a single entry here plus its component —
 // nothing else in this file needs to change.
 //
-// The Users tab is listed unconditionally; it renders its own "administrator
-// access required" note for a viewer, and the API behind it is admin-only on
-// the server regardless of what this array says.
+// The Users and Clusters tabs are listed unconditionally; each renders its own
+// "administrator access required" note for a viewer, and the APIs behind them
+// are admin-only on the server regardless of what this array says.
 const tabs: Tab[] = [
   {
     name: "account",
@@ -25,6 +26,12 @@ const tabs: Tab[] = [
     title: "Users",
     icon: UsersIcon,
     Component: UsersTab,
+  },
+  {
+    name: "clusters",
+    title: "Clusters",
+    icon: ServerIcon,
+    Component: ClustersTab,
   },
   {
     name: "appearance",

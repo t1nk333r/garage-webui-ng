@@ -37,6 +37,7 @@ func main() {
 	createAdmin := flag.String("create-admin", "", "create an administrator called `username` and exit; prompts for the password")
 	listUsers := flag.Bool("list-users", false, "list accounts in the user database and exit")
 	showVersion := flag.Bool("version", false, "print the version and exit")
+	checkClusters := flag.Bool("check-clusters", false, "check that every configured Garage cluster answers with its admin token, then exit 0 if all do or 1 if not")
 
 	flag.Parse()
 
@@ -53,6 +54,8 @@ func main() {
 		os.Exit(runHealthCheck())
 	}
 	switch {
+	case *checkClusters:
+		os.Exit(runCheckClusters())
 	case *listUsers:
 		os.Exit(runListUsers())
 	case *resetPassword != "":
@@ -131,6 +134,17 @@ func main() {
 	}
 	if imported > 0 {
 		log.Printf("Initial administrator imported from AUTH_USER_PASS (%d user(s)).", imported)
+	}
+
+	// Clusters added in Settings. One that cannot be loaded (its token no
+	// longer opens, say) is logged and shown in Settings, never fatal.
+	if err := router.ReloadStoredClusters(context.Background()); err != nil {
+		log.Printf("cannot load the clusters added in Settings: %v", err)
+	}
+	for _, c := range utils.Clusters() {
+		if c.Source == utils.SourceSettings {
+			log.Printf("Cluster %q (%s) from Settings: admin API %s", c.ID, c.Name, c.GetAdminEndpoint())
+		}
 	}
 
 	if count, err := st.CountUsers(context.Background()); err != nil {

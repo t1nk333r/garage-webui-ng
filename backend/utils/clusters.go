@@ -27,16 +27,28 @@ func ValidClusterID(id string) bool {
 	return clusterIDPattern.MatchString(id)
 }
 
+// Where a cluster's settings come from.
+const (
+	SourcePrimary  = "primary"  // garage.toml and the environment
+	SourceFile     = "file"     // CLUSTERS_FILE
+	SourceSettings = "settings" // added in Settings, kept in the user database
+)
+
 var clusterRegistry struct {
 	sync.RWMutex
-	extra []*Cluster
+	file   []*Cluster
+	stored []*Cluster
 }
 
-// Clusters returns every cluster this UI manages, the primary first.
+// Clusters returns every cluster this UI manages: the primary, then the ones
+// from CLUSTERS_FILE, then the ones added in Settings.
 func Clusters() []*Cluster {
 	clusterRegistry.RLock()
 	defer clusterRegistry.RUnlock()
-	return append([]*Cluster{Garage}, clusterRegistry.extra...)
+	out := make([]*Cluster, 0, 1+len(clusterRegistry.file)+len(clusterRegistry.stored))
+	out = append(out, Garage)
+	out = append(out, clusterRegistry.file...)
+	return append(out, clusterRegistry.stored...)
 }
 
 // ClusterByID returns the cluster called id, or nil when there is none.
@@ -49,12 +61,21 @@ func ClusterByID(id string) *Cluster {
 	return nil
 }
 
-// SetExtraClusters replaces the clusters managed besides the primary. main
-// calls it once at startup; tests call it to install fixtures.
+// SetExtraClusters replaces the clusters from CLUSTERS_FILE. main calls it
+// once at startup; tests call it to install fixtures.
 func SetExtraClusters(extra []*Cluster) {
 	clusterRegistry.Lock()
 	defer clusterRegistry.Unlock()
-	clusterRegistry.extra = extra
+	clusterRegistry.file = extra
+}
+
+// SetStoredClusters replaces the clusters added in Settings. It runs at
+// startup and after every change there, so a change needs no restart. A
+// request already holding the old *Cluster finishes against it.
+func SetStoredClusters(stored []*Cluster) {
+	clusterRegistry.Lock()
+	defer clusterRegistry.Unlock()
+	clusterRegistry.stored = stored
 }
 
 type clusterCtxKey struct{}
@@ -71,6 +92,103 @@ func ClusterFrom(ctx context.Context) *Cluster {
 		return c
 	}
 	return Garage
+}
+
+// ClusterSpec is everything that defines a cluster besides the primary, with
+// its admin token in the clear. CLUSTERS_FILE entries and clusters added in
+// Settings both end up as one, and BuildCluster turns it into a Cluster.
+type ClusterSpec struct {
+	ID            string
+	Name          string
+	AdminURL      string
+	AdminToken    string
+	MetricsToken  string
+	S3URL         string
+	S3Region      string
+	S3PublicURL   string
+	S3RootDomain  string
+	WebRootDomain string
+	WebIndex      string
+	WebPublicURL  string
+}
+
+// BuildCluster checks spec and returns the cluster it describes. where
+// prefixes every error ("clusters.toml: cluster \"x\""), which names a field
+// and never quotes a token.
+func BuildCluster(spec ClusterSpec, source, where string) (*Cluster, error) {
+	if !ValidClusterID(spec.ID) {
+		return nil, fmt.Errorf("%s: id must be 1 to 32 lower-case letters, digits or dashes, starting with a letter or digit", where)
+	}
+	if spec.ID == DefaultClusterID {
+		return nil, fmt.Errorf("%s: id %q is the primary cluster's", where, DefaultClusterID)
+	}
+	adminURL, err := clusterURL(where, "admin_url", spec.AdminURL, true)
+	if err != nil {
+		return nil, err
+	}
+	s3URL, err := clusterURL(where, "s3_url", spec.S3URL, true)
+	if err != nil {
+		return nil, err
+	}
+	s3PublicURL, err := clusterURL(where, "s3_public_url", spec.S3PublicURL, false)
+	if err != nil {
+		return nil, err
+	}
+	adminToken := strings.TrimSpace(spec.AdminToken)
+	if adminToken == "" {
+		return nil, fmt.Errorf("%s: an admin token is required", where)
+	}
+
+	name := strings.TrimSpace(spec.Name)
+	if name == "" {
+		name = spec.ID
+	}
+	region := strings.TrimSpace(spec.S3Region)
+	if region == "" {
+		region = "garage"
+	}
+
+	return &Cluster{
+		ID:     spec.ID,
+		Name:   name,
+		Source: source,
+		Config: schema.Config{
+			S3API: schema.S3API{RootDomain: spec.S3RootDomain, S3Region: region},
+			S3Web: schema.S3Web{RootDomain: spec.WebRootDomain, Index: spec.WebIndex},
+		},
+		fixed: &clusterSettings{
+			adminURL:     adminURL,
+			adminToken:   adminToken,
+			metricsToken: strings.TrimSpace(spec.MetricsToken),
+			s3URL:        s3URL,
+			s3Region:     region,
+			s3PublicURL:  s3PublicURL,
+			webPublicURL: strings.TrimRight(strings.TrimSpace(spec.WebPublicURL), "/"),
+		},
+	}, nil
+}
+
+// Spec returns the settings a cluster from CLUSTERS_FILE or Settings was
+// built from, token included. Nil for the primary. Only the Settings handlers
+// use it, to keep an unchanged token on an edit.
+func (g *Cluster) Spec() *ClusterSpec {
+	if g.fixed == nil {
+		return nil
+	}
+	return &ClusterSpec{
+		ID:            g.ID,
+		Name:          g.Name,
+		AdminURL:      g.fixed.adminURL,
+		AdminToken:    g.fixed.adminToken,
+		MetricsToken:  g.fixed.metricsToken,
+		S3URL:         g.fixed.s3URL,
+		S3Region:      g.fixed.s3Region,
+		S3PublicURL:   g.fixed.s3PublicURL,
+		S3RootDomain:  g.Config.S3API.RootDomain,
+		WebRootDomain: g.Config.S3Web.RootDomain,
+		WebIndex:      g.Config.S3Web.Index,
+		WebPublicURL:  g.fixed.webPublicURL,
+	}
 }
 
 // clusterFileEntry is one [[cluster]] table of CLUSTERS_FILE.
@@ -127,7 +245,7 @@ func LoadClusters(path string) ([]*Cluster, error) {
 			return nil, err
 		}
 		if seen[c.ID] {
-			return nil, fmt.Errorf("%s: id %q is used twice (%q is the primary cluster's)", where, c.ID, DefaultClusterID)
+			return nil, fmt.Errorf("%s: id %q is used twice", where, c.ID)
 		}
 		seen[c.ID] = true
 		out = append(out, c)
@@ -136,21 +254,6 @@ func LoadClusters(path string) ([]*Cluster, error) {
 }
 
 func (e clusterFileEntry) resolve(where string) (*Cluster, error) {
-	if !ValidClusterID(e.ID) {
-		return nil, fmt.Errorf("%s: id must be 1 to 32 lower-case letters, digits or dashes, starting with a letter or digit", where)
-	}
-	adminURL, err := clusterURL(where, "admin_url", e.AdminURL, true)
-	if err != nil {
-		return nil, err
-	}
-	s3URL, err := clusterURL(where, "s3_url", e.S3URL, true)
-	if err != nil {
-		return nil, err
-	}
-	s3PublicURL, err := clusterURL(where, "s3_public_url", e.S3PublicURL, false)
-	if err != nil {
-		return nil, err
-	}
 	adminToken, err := clusterSecret(where, "admin_token", e.AdminToken, e.AdminTokenFile)
 	if err != nil {
 		return nil, err
@@ -162,33 +265,20 @@ func (e clusterFileEntry) resolve(where string) (*Cluster, error) {
 	if err != nil {
 		return nil, err
 	}
-
-	name := strings.TrimSpace(e.Name)
-	if name == "" {
-		name = e.ID
-	}
-	region := e.S3Region
-	if region == "" {
-		region = "garage"
-	}
-
-	return &Cluster{
-		ID:   e.ID,
-		Name: name,
-		Config: schema.Config{
-			S3API: schema.S3API{RootDomain: e.S3RootDomain, S3Region: region},
-			S3Web: schema.S3Web{RootDomain: e.WebRootDomain, Index: e.WebIndex},
-		},
-		fixed: &clusterSettings{
-			adminURL:     adminURL,
-			adminToken:   adminToken,
-			metricsToken: metricsToken,
-			s3URL:        s3URL,
-			s3Region:     region,
-			s3PublicURL:  s3PublicURL,
-			webPublicURL: strings.TrimRight(e.WebPublicURL, "/"),
-		},
-	}, nil
+	return BuildCluster(ClusterSpec{
+		ID:            e.ID,
+		Name:          e.Name,
+		AdminURL:      e.AdminURL,
+		AdminToken:    adminToken,
+		MetricsToken:  metricsToken,
+		S3URL:         e.S3URL,
+		S3Region:      e.S3Region,
+		S3PublicURL:   e.S3PublicURL,
+		S3RootDomain:  e.S3RootDomain,
+		WebRootDomain: e.WebRootDomain,
+		WebIndex:      e.WebIndex,
+		WebPublicURL:  e.WebPublicURL,
+	}, SourceFile, where)
 }
 
 // clusterURL checks an http(s) base URL and drops trailing slashes, for the

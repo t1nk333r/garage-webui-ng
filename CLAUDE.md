@@ -81,7 +81,11 @@ out here, so an agent working nearby doesn't fly blind:
 
 - **Several clusters.** `utils.Garage` is only the *primary* cluster.
   Extra clusters come from `CLUSTERS_FILE` (`backend/utils/clusters.go`,
-  fixed settings that never read the environment), and
+  fixed settings that never read the environment) or from Settings →
+  Clusters (`backend/router/admin_clusters.go`, table `clusters`, the admin
+  token sealed by `store/cluster_secret.go` and `json:"-"`; a change calls
+  `ReloadStoredClusters`, so no restart). All three meet in the registry
+  (`utils.Clusters()`), and
   `middleware.ClusterSelect`, outermost in `HandleApiRouter`, strips an
   `/c/<id>` path prefix and puts the cluster in the request context. A
   handler must reach Garage through `utils.ClusterFrom(r.Context())`, never

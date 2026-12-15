@@ -1,6 +1,7 @@
 package utils
 
 import (
+	"strings"
 	"sync"
 	"time"
 )
@@ -46,4 +47,15 @@ func (c *CacheManager) Get(key string) interface{} {
 
 func (c *CacheManager) IsExpired(entry CacheEntry) bool {
 	return entry.expiresAt.Before(time.Now())
+}
+
+// DeletePrefix drops every entry whose key starts with prefix, such as the
+// cached bucket keys of a cluster that was edited or removed.
+func (c *CacheManager) DeletePrefix(prefix string) {
+	c.cache.Range(func(k, _ any) bool {
+		if s, ok := k.(string); ok && strings.HasPrefix(s, prefix) {
+			c.cache.Delete(k)
+		}
+		return true
+	})
 }

@@ -31,7 +31,7 @@ Point it at a running Garage node to manage cluster health, buckets, objects, ac
 - **Buckets.** Create, inspect and configure buckets: global and local aliases, quotas, and static website hosting. The UI shows the website's public URL ready to copy, and can generate a directory listing that it keeps up to date.
 - **Object browser.** Browse prefixes, upload and download objects, create folders, delete many objects at once, and abort unfinished multipart uploads.
 - **Sharing.** One dialog creates an expiring presigned link for a private object, or shows an object's public website URL.
-- **Several clusters.** One instance can manage more than one Garage cluster. A switcher at the top of the sidebar picks the cluster every page works on; see [Several clusters](#several-clusters).
+- **Several clusters.** One instance can manage more than one Garage cluster. Administrators add them in Settings → Clusters, which tests the connection before saving, or list them in a file. A switcher at the top of the sidebar picks the cluster every page works on; see [Several clusters](#several-clusters).
 - **Access keys.** Create and inspect keys, and give them read, write or owner permission on a bucket.
 - **Users and roles.** A setup wizard creates the first administrator on a new instance, and Settings → Users manages accounts after that. There are two roles: admin, and a read-only viewer limited to an allowlist of requests. Users change their own passwords, and every session is CSRF-protected. Accounts are not configured through environment variables. See [`docs/authentication.md`](docs/authentication.md).
 - **Audit log.** Every state-changing request, including denied writes, goes to stdout as one JSON line recording who made it, the action, the path and the status.
@@ -190,6 +190,7 @@ Garage WebUI-NG reads your `garage.toml`, and an environment variable overrides 
 | `CONFIG_PATH` | `/etc/garage.toml` | Path to the Garage config file to read. |
 | `CLUSTER_NAME` | `Garage` | Name the cluster switcher shows for the cluster configured above. Only seen when `CLUSTERS_FILE` adds another. |
 | `CLUSTERS_FILE` | *(unset)* | Path to a TOML file of further Garage clusters to manage. See [Several clusters](#several-clusters). The app refuses to start if the file cannot be read or an entry is incomplete. |
+| `CLUSTER_SECRET_KEY_FILE` | `cluster-secret.key` beside `DB_PATH` | Key that encrypts the admin tokens of clusters added in Settings: 64 hex digits, for example from `openssl rand -hex 32`. Unset, the app creates the default file the first time a cluster is added. A path you set must exist; the app never creates it. Keep the key off the database's volume, as a Docker secret for example, so a copy of the volume does not hold both. |
 | `HOST` | `0.0.0.0` | Address the server binds to. |
 | `PORT` | `3909` | Port the server listens on. |
 | `BASE_PATH` | *(unset)* | Path prefix to serve the UI under, such as `/garage`. |
@@ -207,7 +208,11 @@ Garage WebUI-NG reads your `garage.toml`, and an environment variable overrides 
 
 ### Several clusters
 
-Everything above configures one cluster, the primary. To manage more from the same instance, list them in a TOML file and point `CLUSTERS_FILE` at it:
+Everything above configures one cluster, the primary. There are two ways to manage more from the same instance.
+
+**In the UI.** As an administrator, open Settings → Clusters and choose **Add cluster**. Give it a name, the admin API URL (port 3903) and the admin token, which is `admin_token` in that cluster's `garage.toml`. The S3 URL is filled in on port 3900. **Test connection** checks that the token is accepted and both ports answer, and the cluster can be added once it passes. It appears in the switcher at once, with no restart. The token is stored encrypted and never shown again; see [`docs/authentication.md` §6.4a](docs/authentication.md#64a-cluster-administration) for how, and for what the encryption does and does not protect.
+
+**In a file**, for configuration kept as code. List the clusters in a TOML file and point `CLUSTERS_FILE` at it:
 
 ```toml
 [[cluster]]
@@ -225,7 +230,9 @@ s3_url = "http://10.0.0.9:3900"
 # metrics_token_file = "/run/secrets/qassim_metrics_token"
 ```
 
-A cluster in the file reads only its own entry, never the environment, so `API_ADMIN_KEY` and the other variables always mean the primary. The app has to reach each cluster's admin API (port 3903 by default) and S3 API (3900). Garage serves both over plain HTTP, and the admin token travels with every request, so keep that traffic on a private network or a VPN.
+Run `garage-webui-ng -check-clusters` after editing the file: it tests every cluster and exits `1` if any fails, so a mistake shows up before a restart that would stop on it. Settings lists these clusters read-only.
+
+A cluster added either way reads only its own settings, never the environment, so `API_ADMIN_KEY` and the other variables always mean the primary. The app has to reach each cluster's admin API (port 3903 by default) and S3 API (3900). Garage serves both over plain HTTP, and the admin token travels with every request, so keep that traffic on a private network or a VPN.
 
 With more than one cluster, the sidebar shows a switcher. Each browser remembers its choice. Switching opens the dashboard of the chosen cluster, because buckets, keys and nodes belong to one cluster. User accounts, roles and sessions belong to this app, not to a cluster, so they apply to every cluster alike. A viewer is read-only on all of them.
 
@@ -345,6 +352,7 @@ starts the server. The account flags work offline on the user database at
 | Flag | Purpose |
 |---|---|
 | `-health` | Checks the local server and exits `0` when it is healthy. The container `HEALTHCHECK` runs it. |
+| `-check-clusters` | Tests every configured cluster: the primary, `CLUSTERS_FILE` and the ones added in Settings. Prints whether each admin API took its token and each S3 API answered, and exits `1` if any did not. |
 | `-list-users` | Prints every account with its username, role, status, last login and creation time. It never prints a password or a hash. |
 | `-reset-password <username>` | Prompts for a new password and sets it. Use it for a forgotten admin password; no data is lost. |
 | `-create-admin <username>` | Prompts for a password and creates a new administrator, even when accounts already exist. |
@@ -383,7 +391,7 @@ The backend serves everything under `/api`. Any `/api/v2/…` request it does no
 | `GET/DELETE` | `/api/multipart/{bucket}` | Lists or aborts unfinished multipart uploads. |
 | `GET` | `/api/share/{bucket}/{key...}?expires=` | Creates a presigned share link. |
 | `GET` | `/api/search/{bucket}?q=&prefix=` | Searches object names under a prefix. It stops at 200 matches or 20,000 keys scanned, and sets `truncated` when it does. |
-| various | `/api/setup`, `/api/auth/*`, `/api/admin/users*` | Setup wizard, sessions and user administration. |
+| various | `/api/setup`, `/api/auth/*`, `/api/admin/users*`, `/api/admin/clusters*` | Setup wizard, sessions, user administration and the clusters added in Settings. |
 
 **[`docs/authentication.md` §6](docs/authentication.md#6-api-reference)**
 documents the authentication and user-administration endpoints, with their
