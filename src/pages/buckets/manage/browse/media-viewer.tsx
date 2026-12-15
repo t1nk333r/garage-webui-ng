@@ -72,6 +72,16 @@ export const mediaViewer = createDisclosure<{
 /** Cap on how much of a text object we read into the DOM. See maintenance notes. */
 const TEXT_PREVIEW_LIMIT = 256 * 1024;
 
+// How tall a preview may grow. The dialog itself is capped at the viewport
+// less 5em (daisyUI's modal-box), and around the preview sit its padding, the
+// title and the action row, about 11rem in all. A flat 70vh ignored that, so
+// on a short window or a phone the dialog scrolled and the Close button left
+// the screen. dvh, not vh, so a phone's collapsing toolbar is counted.
+const MEDIA_MAX_H = "max-h-[min(70vh,calc(100dvh_-_17rem))]";
+// The PDF frame has a fixed height, and its "Not displaying?" row below adds
+// up to another 3rem when it wraps on a phone.
+const FRAME_H = "h-[min(70vh,calc(100dvh_-_20rem))]";
+
 const MediaViewer = () => {
   const { isOpen, data, dialogRef } = mediaViewer.use();
   const [index, setIndex] = useState(data?.index ?? 0);
@@ -168,7 +178,7 @@ const MediaBody = ({ item, kind, src, onError }: MediaBodyProps) => {
       <img
         src={src}
         alt={item.objectKey}
-        className="max-h-[70vh] mx-auto object-contain"
+        className={`${MEDIA_MAX_H} max-w-full mx-auto object-contain`}
         onError={onError}
       />
     );
@@ -176,7 +186,12 @@ const MediaBody = ({ item, kind, src, onError }: MediaBodyProps) => {
 
   if (kind === "video") {
     return (
-      <video src={src} controls className="max-h-[70vh] w-full" onError={onError} />
+      <video
+        src={src}
+        controls
+        className={`${MEDIA_MAX_H} w-full`}
+        onError={onError}
+      />
     );
   }
 
@@ -192,9 +207,13 @@ const MediaBody = ({ item, kind, src, onError }: MediaBodyProps) => {
     // detected failure, because there is nothing to detect it with.
     return (
       <div className="flex flex-col gap-2">
-        <iframe src={src} title={item.objectKey} className="w-full h-[70vh]" />
-        <div className="flex items-center gap-2 text-sm text-base-content/60">
-          <span>Not displaying?</span>
+        <iframe
+          src={src}
+          title={item.objectKey}
+          className={`w-full ${FRAME_H} rounded-btn border border-base-300`}
+        />
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-base-content/60">
+          <span className="whitespace-nowrap">Not displaying?</span>
           <Button
             color="ghost"
             size="sm"
@@ -275,7 +294,11 @@ const TextPreview = ({ src, onError }: TextPreviewProps) => {
   if (text === null) return null;
 
   return (
-    <pre className="whitespace-pre-wrap break-all text-xs max-h-[70vh] overflow-auto">
+    // overflow-wrap:anywhere breaks a line only where it would overflow;
+    // break-all split ordinary words mid-word.
+    <pre
+      className={`whitespace-pre-wrap [overflow-wrap:anywhere] text-xs ${MEDIA_MAX_H} overflow-auto`}
+    >
       {text}
     </pre>
   );
