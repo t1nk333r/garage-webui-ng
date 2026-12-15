@@ -66,6 +66,12 @@ Point it at a running Garage node to manage cluster health, buckets, objects, ac
 |:---:|:---:|
 | [![Dashboard, light](docs/screenshots/dashboard-light.png)](docs/screenshots/dashboard-light.png) | [![Object browser, light](docs/screenshots/browse-light.png)](docs/screenshots/browse-light.png) |
 
+**On a phone**
+
+| Dashboard | Buckets | Object browser |
+|:---:|:---:|:---:|
+| <a href="docs/screenshots/mobile-dashboard.png"><img src="docs/screenshots/mobile-dashboard.png" alt="Dashboard on a phone" width="240" /></a> | <a href="docs/screenshots/mobile-buckets.png"><img src="docs/screenshots/mobile-buckets.png" alt="Buckets on a phone" width="240" /></a> | <a href="docs/screenshots/mobile-browse.png"><img src="docs/screenshots/mobile-browse.png" alt="Object browser on a phone" width="240" /></a> |
+
 </div>
 
 ## Architecture
