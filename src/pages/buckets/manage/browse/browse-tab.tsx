@@ -14,6 +14,7 @@ import SearchResults from "./search-results";
 import Input from "@/components/ui/input";
 import Button from "@/components/ui/button";
 import { useDebounce } from "@/hooks/useDebounce";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 
 const MIN_SEARCH_QUERY_LENGTH = 2;
 
@@ -36,6 +37,10 @@ const BrowseTab = () => {
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const [search, setSearch] = useState("");
+  // Below Tailwind's md breakpoint the toolbar squeezes the search box, and
+  // on the narrowest phones (360 px) even a short hint gets cut off.
+  const isNarrow = useMediaQuery("(max-width: 767px)");
+  const isTiny = useMediaQuery("(max-width: 379px)");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const debouncedSetSearch = useDebounce(setDebouncedSearch, 300);
 
@@ -104,7 +109,14 @@ const BrowseTab = () => {
                 <Input
                   className="max-md:w-full max-md:min-w-0"
                   aria-label="Search objects"
-                  placeholder="Search this folder and below…"
+                  // The long hint does not fit beside the buttons on a phone.
+                  placeholder={
+                    isTiny
+                      ? "Search…"
+                      : isNarrow
+                      ? "Search folder…"
+                      : "Search this folder and below…"
+                  }
                   value={search}
                   onChange={(e) => onSearchChange(e.target.value)}
                 />
