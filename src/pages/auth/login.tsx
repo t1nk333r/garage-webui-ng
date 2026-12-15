@@ -9,34 +9,22 @@ import { useAuth } from "@/hooks/useAuth";
 import { API_URL } from "@/lib/api";
 import { useSearchParams } from "react-router-dom";
 import { KeyRound } from "lucide-react";
+import { useStore } from "zustand";
+import appStore from "@/stores/app-store";
+import { ssoErrorMessage } from "./sso-errors";
+import RefinedLogin from "./refined-login";
 
 /**
- * What each `?error=` code from the single sign-on callback means
- * (`oidcFail` in backend/router/oidc.go). The server sends codes only, never
- * the provider's own text.
+ * The login page in the design chosen in Settings → Appearance. The refined
+ * design has its own layout (refined-login.tsx); the original keeps the card
+ * it shipped with.
  */
-const ssoErrorMessage = (code: string, name: string) => {
-  switch (code) {
-    case "no_account":
-      return `No account here matches your ${name} sign-in. Ask an administrator to create one with the same username.`;
-    case "linked_elsewhere":
-      return `This account is linked to a different ${name} identity. An administrator can remove the link in Settings → Users.`;
-    case "not_allowed":
-      return `Your ${name} account is not allowed to use this app.`;
-    case "denied":
-      return `Sign-in was canceled or refused at ${name}.`;
-    case "expired":
-      return "The sign-in took too long or was started in another tab. Try again.";
-    case "provider_unreachable":
-      return `${name} could not be reached. Sign in with your password instead.`;
-    case "too_many_attempts":
-      return "Too many sign-in attempts. Wait a minute and try again.";
-    default:
-      return `Sign-in with ${name} failed. Try again or use your password.`;
-  }
-};
-
 export default function LoginPage() {
+  const design = useStore(appStore, (s) => s.design);
+  return design === "original" ? <OriginalLogin /> : <RefinedLogin />;
+}
+
+function OriginalLogin() {
   const form = useForm({
     resolver: zodResolver(loginSchema),
     defaultValues: { username: "", password: "" },
@@ -48,7 +36,7 @@ export default function LoginPage() {
 
   return (
     <form onSubmit={form.handleSubmit((v) => login.mutate(v))}>
-      <Card className="ui-auth-card w-full max-w-md" bordered>
+      <Card className="w-full max-w-md" bordered>
         <Card.Body>
           <Card.Title tag="h2">Login</Card.Title>
           <p className="text-base-content/60">

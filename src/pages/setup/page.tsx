@@ -7,21 +7,28 @@ import { setupSchema } from "./schema";
 import { InputField } from "@/components/ui/input";
 import { useSetup } from "./hooks";
 import { useAuth } from "@/hooks/useAuth";
+import appStore from "@/stores/app-store";
+import { useStore } from "zustand";
+import RefinedSetup from "./refined-setup";
 
 // The first-run wizard. It is a top-level route rather than a child of
 // AuthLayout on purpose: AuthLayout redirects to /setup while needsSetup is
-// true, so nesting the wizard inside it would loop. The centring shell is
-// therefore repeated here.
+// true, so nesting the wizard inside it would loop. Its screen (the centered
+// card, or the refined design's own layout) is therefore drawn here.
 //
 // Creating the account also signs the caller in, so needsSetup flips to false
 // and the guard below carries them into the app.
 export default function SetupPage() {
   const auth = useAuth();
+  const design = useStore(appStore, (s) => s.design);
   const form = useForm({
     resolver: zodResolver(setupSchema),
     defaultValues: { username: "", password: "", confirmPassword: "" },
   });
-  const setup = useSetup();
+  // The refined design says a refused setup under the form, not in a toast.
+  const setup = useSetup(
+    design === "original" ? undefined : { onError: () => {} }
+  );
 
   if (auth.isLoading) {
     return null;
@@ -33,10 +40,14 @@ export default function SetupPage() {
     return <Navigate to="/" replace />;
   }
 
+  if (design !== "original") {
+    return <RefinedSetup form={form} setup={setup} />;
+  }
+
   return (
     <div className="min-h-svh flex items-center justify-center p-4">
       <form onSubmit={form.handleSubmit((v) => setup.mutate(v))}>
-        <Card className="ui-auth-card w-full max-w-md" bordered>
+        <Card className="w-full max-w-md" bordered>
           <Card.Body>
             <Card.Title tag="h2">Set up Garage WebUI-NG</Card.Title>
             <p className="text-base-content/60">

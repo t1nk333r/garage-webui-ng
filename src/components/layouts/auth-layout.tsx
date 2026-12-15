@@ -1,8 +1,11 @@
 import { useAuth } from "@/hooks/useAuth";
+import appStore from "@/stores/app-store";
 import { Navigate, Outlet } from "react-router-dom";
+import { useStore } from "zustand";
 
 const AuthLayout = () => {
   const auth = useAuth();
+  const design = useStore(appStore, (s) => s.design);
 
   if (auth.isLoading) {
     return null;
@@ -16,6 +19,11 @@ const AuthLayout = () => {
 
   if (auth.isAuthenticated) {
     return <Navigate to="/" replace />;
+  }
+
+  // The refined login lays out the whole screen itself.
+  if (design !== "original") {
+    return <Outlet />;
   }
 
   return (

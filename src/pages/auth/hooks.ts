@@ -1,14 +1,18 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, UseMutationOptions, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { loginSchema } from "./schema";
 import api from "@/lib/api";
 import { toast } from "sonner";
 
-export const useLogin = () => {
+type LoginBody = z.infer<typeof loginSchema>;
+
+export const useLogin = (
+  options?: Omit<UseMutationOptions<unknown, Error, LoginBody>, "mutationFn">
+) => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (body: z.infer<typeof loginSchema>) => {
+    mutationFn: async (body: LoginBody) => {
       return api.post("/auth/login", { body });
     },
     onSuccess: () => {
@@ -17,5 +21,6 @@ export const useLogin = () => {
     onError: (err) => {
       toast.error(err?.message || "Unknown error");
     },
+    ...options,
   });
 };
