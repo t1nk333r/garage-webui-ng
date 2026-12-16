@@ -209,3 +209,33 @@ func TestManifestContentType(t *testing.T) {
 		t.Errorf("body is not the manifest: %.80q", body)
 	}
 }
+
+// Under BASE_PATH the stylesheet's font URLs must carry the prefix, or every
+// font request misses the app and the browser falls back to system fonts.
+func TestCSSAssetURLsGetBasePath(t *testing.T) {
+	t.Setenv("BASE_PATH", "/ui")
+	srv := newUIServer(t)
+
+	css := firstAsset(t, ".css")
+	res, body := get(t, srv, "/ui/assets/"+css)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("GET %s: status = %d, want 200", css, res.StatusCode)
+	}
+	if ct := res.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/css") {
+		t.Errorf("Content-Type = %q, want text/css", ct)
+	}
+	if strings.Contains(body, "url(/assets/") {
+		t.Errorf("stylesheet still has an unprefixed url(/assets/...)")
+	}
+	if strings.Contains(body, ".woff2") && !strings.Contains(body, "url(/ui/assets/") {
+		t.Errorf("stylesheet names fonts but none under /ui/assets/")
+	}
+}
+
+func TestAddCSSBasePath(t *testing.T) {
+	in := `a{src:url(/assets/a.woff2)}b{src:url("/assets/b.woff2")}c{src:url('/assets/c.woff2')}d{background:url("data:image/svg+xml,x")}e{src:url(/other/e.png)}`
+	want := `a{src:url(/ui/assets/a.woff2)}b{src:url("/ui/assets/b.woff2")}c{src:url('/ui/assets/c.woff2')}d{background:url("data:image/svg+xml,x")}e{src:url(/other/e.png)}`
+	if got := addCSSBasePath(in, "/ui"); got != want {
+		t.Errorf("addCSSBasePath:\n got %s\nwant %s", got, want)
+	}
+}
