@@ -106,6 +106,18 @@ func ServeUI(mux *http.ServeMux) {
 			return
 		}
 
+		// The stylesheet names its fonts by root path, url(/assets/...),
+		// which would miss the prefix just as the JS paths above would.
+		if len(basePath) > 0 && strings.HasSuffix(_path, ".css") {
+			data, _ := fs.ReadFile(distFs, _path)
+
+			w.Header().Add("Content-Type", "text/css; charset=utf-8")
+			w.Header().Set("Cache-Control", cacheControlFor(_path))
+			w.WriteHeader(http.StatusOK)
+			w.Write([]byte(addCSSBasePath(string(data), basePath)))
+			return
+		}
+
 		// A direct hit on index.html is the manifest too — never cache it.
 		if _path == "index.html" {
 			w.Header().Set("Cache-Control", cacheControlIndex)
@@ -122,4 +134,13 @@ func addBasePath(html string, basePath string) string {
 	return re.ReplaceAllStringFunc(html, func(match string) string {
 		return re.ReplaceAllString(match, `$1="`+basePath+`$2"`)
 	})
+}
+
+// addCSSBasePath prefixes every root-relative url() that points into
+// /assets/, quoted or not. data: URLs and anything else are left alone.
+func addCSSBasePath(css string, basePath string) string {
+	for _, open := range []string{"url(", `url("`, "url('"} {
+		css = strings.ReplaceAll(css, open+"/assets/", open+basePath+"/assets/")
+	}
+	return css
 }

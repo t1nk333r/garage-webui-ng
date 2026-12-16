@@ -38,7 +38,7 @@ Backend (`cd backend`):
 
 ## Architecture (the parts that span multiple files)
 
-**Dev-vs-release UI split.** `backend/ui/ui_prod.go` (`//go:build prod`) does `//go:embed dist`, serves the SPA, and rewrites `%BASE_PATH%`. `backend/ui/ui.go` (non-prod) is a no-op stub, so `go build ./...` compiles without the frontend present. Only `make` / `-tags=prod` embeds the UI. The Dockerfile builds the frontend first and copies `dist` into `backend/ui/dist` before the tagged Go build.
+**Dev-vs-release UI split.** `backend/ui/ui_prod.go` (`//go:build prod`) does `//go:embed dist`, serves the SPA, rewrites `%BASE_PATH%`, and under `BASE_PATH` prefixes the `/assets/` paths inside index.html, the JS chunks and the stylesheet (its `url()` fonts). `backend/ui/ui.go` (non-prod) is a no-op stub, so `go build ./...` compiles without the frontend present. Only `make` / `-tags=prod` embeds the UI. The Dockerfile builds the frontend first and copies `dist` into `backend/ui/dist` before the tagged Go build.
 
 **The backend is a thin gateway to two Garage APIs:**
 - **Admin API** (cluster / bucket / key management). `backend/utils/garage.go` — `Garage.Fetch(path, opts)` is the admin client and injects the admin bearer token. `backend/router/router.go` registers a few explicit routes, then a **catch-all `ProxyHandler`** (`backend/router/proxy.go`) that reverse-proxies *any unmatched* `/api/*` request to the Garage admin endpoint with the admin token attached. This is why the frontend calls Garage admin endpoints (`/v2/GetClusterStatus`, `/v2/GetBucketInfo`, …) directly — they fall through to the proxy. Garage's admin API is **v2** (`/v2/...`).
