@@ -1,4 +1,4 @@
-import garageLogo from "@/assets/garage-logo.svg";
+import webuiLogo from "@/assets/webui-logo.svg";
 import { CSSProperties } from "react";
 
 // Hub and zone centers in the 400×400 viewBox; the zone cards are placed at
@@ -38,7 +38,7 @@ export default function ReplicationDiagram() {
       </svg>
 
       <div className="rf-repl-hub" style={{ left: "50%", top: "50%" }}>
-        <img src={garageLogo} alt="" />
+        <img src={webuiLogo} alt="" />
       </div>
 
       {ZONES.map((z, i) => (
