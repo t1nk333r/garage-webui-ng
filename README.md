@@ -28,7 +28,7 @@ Point it at a running Garage node to manage cluster health, buckets, objects, ac
 ## Key features
 
 - **Dashboard.** Shows cluster health, node and partition status, storage use per bucket as a chart and a ranked list, and recently created buckets. A Cluster activity panel reads S3 requests, errors and block I/O from Garage's Prometheus endpoint and charts how much each changed between polls while the page is open.
-- **Buckets.** Create, inspect and configure buckets: global and local aliases, quotas, and static website hosting. The UI shows the website's public URL ready to copy, and can generate a directory listing that it keeps up to date.
+- **Buckets.** Create, inspect and configure buckets: global and local aliases, quotas, and static website hosting. The UI shows the website's public URL ready to copy, and can generate a directory listing that it keeps up to date. Lifecycle rules delete objects after a number of days or on a date, and abort unfinished multipart uploads, without hand-written XML (they need an access key with the Owner permission on the bucket).
 - **Object browser.** Browse prefixes, upload and download objects, create folders, delete many objects at once, and abort unfinished multipart uploads.
 - **Sharing.** One dialog creates an expiring presigned link for a private object, or shows an object's public website URL.
 - **Several clusters.** One instance can manage more than one Garage cluster. Administrators add them in Settings → Clusters, which tests the connection before saving, or list them in a file. A switcher at the top of the sidebar picks the cluster every page works on; see [Several clusters](#several-clusters).
@@ -401,6 +401,7 @@ The backend serves everything under `/api`. Any `/api/v2/…` request it does no
 | `POST` | `/api/browse/download-token` | Issues a short-lived token for downloading selected keys as a ZIP. It is a POST because the key list can be too long for a URL. It changes nothing, which is why a read-only viewer may call it, one of only three POSTs a viewer can make. |
 | `GET` | `/api/browse/{bucket}/archive` | Streams the selected objects as a ZIP, given the token above. |
 | `GET/DELETE` | `/api/multipart/{bucket}` | Lists or aborts unfinished multipart uploads. |
+| `GET/PUT` | `/api/lifecycle/{bucket}` | Reads or replaces the bucket's lifecycle rules. Garage answers these only to a key with the Owner permission; without one, `GET` returns `available: false` and a reason. |
 | `GET` | `/api/share/{bucket}/{key...}?expires=` | Creates a presigned share link. |
 | `GET` | `/api/search/{bucket}?q=&prefix=` | Searches object names under a prefix. It stops at 200 matches or 20,000 keys scanned, and sets `truncated` when it does. |
 | various | `/api/setup`, `/api/auth/*`, `/api/admin/users*`, `/api/admin/clusters*` | Setup wizard, sessions, user administration and the clusters added in Settings. |

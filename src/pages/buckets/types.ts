@@ -90,3 +90,32 @@ export type DirectoryListingSync = {
   partial: boolean;
   error?: string;
 };
+
+/**
+ * One lifecycle rule, as GET/PUT /lifecycle/{bucket} carry it. A rule with no
+ * prefix and no sizes covers the whole bucket. At least one action is set, and
+ * the two expirations never both.
+ */
+export type LifecycleRule = {
+  /** The rule's name. Empty on a new rule: the server names it. */
+  id: string;
+  enabled: boolean;
+  prefix: string;
+  /** Bytes; matches objects strictly larger than this. */
+  sizeGreaterThan: number | null;
+  /** Bytes; matches objects strictly smaller than this. */
+  sizeLessThan: number | null;
+  /** Delete objects this many days after upload. */
+  expirationDays: number | null;
+  /** Delete objects on this day, "YYYY-MM-DD" (midnight UTC). */
+  expirationDate: string | null;
+  /** Abort unfinished multipart uploads this many days after they started. */
+  abortUploadsAfterDays: number | null;
+};
+
+/** GET /lifecycle/{bucket}. Always 200; `available` is false with a `reason`. */
+export type LifecycleStatus = {
+  available: boolean;
+  reason?: string;
+  rules: LifecycleRule[];
+};
