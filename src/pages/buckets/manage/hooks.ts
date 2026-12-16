@@ -10,6 +10,8 @@ import {
   DirectoryListingStatus,
   DirectoryListingSync,
   DirectoryListingTheme,
+  CorsRule,
+  CorsStatus,
   LifecycleRule,
   LifecycleStatus,
   Permissions,
@@ -281,6 +283,36 @@ export const useUpdateLifecycle = (
   return useMutation({
     mutationFn: (rules: LifecycleRule[]) =>
       api.put<{ rules: LifecycleRule[] }>(`/lifecycle/${browseName}`, {
+        body: { rules },
+      }),
+    ...options,
+  });
+};
+
+/**
+ * The bucket's CORS rules, which let web pages on other sites use the bucket
+ * from the browser. `browseName` is what every data-plane route takes as
+ * {bucket}.
+ */
+export const useCors = (browseName: string) => {
+  return useQuery({
+    queryKey: ["cors", browseName],
+    queryFn: () => api.get<CorsStatus>(`/cors/${browseName}`),
+    enabled: !!browseName,
+  });
+};
+
+/**
+ * Replaces the bucket's whole rule set; an empty list removes every rule. The
+ * answer is what Garage stored.
+ */
+export const useUpdateCors = (
+  browseName: string,
+  options?: UseMutationOptions<{ rules: CorsRule[] }, Error, CorsRule[]>
+) => {
+  return useMutation({
+    mutationFn: (rules: CorsRule[]) =>
+      api.put<{ rules: CorsRule[] }>(`/cors/${browseName}`, {
         body: { rules },
       }),
     ...options,

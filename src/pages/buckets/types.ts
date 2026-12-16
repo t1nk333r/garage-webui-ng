@@ -119,3 +119,29 @@ export type LifecycleStatus = {
   reason?: string;
   rules: LifecycleRule[];
 };
+
+/** The methods a CORS rule can allow from this UI. */
+export const CORS_METHODS = ["GET", "PUT", "POST", "DELETE", "HEAD"] as const;
+export type CorsMethod = (typeof CORS_METHODS)[number];
+
+/**
+ * One CORS rule, as GET/PUT /cors/{bucket} carry it. Origins and headers may
+ * hold `*` wildcards.
+ */
+export type CorsRule = {
+  /** The rule's name. Empty on a new rule: the server names it. */
+  id: string;
+  allowedOrigins: string[];
+  allowedMethods: CorsMethod[];
+  allowedHeaders: string[];
+  exposeHeaders: string[];
+  /** How long a browser may cache a preflight answer; null leaves it unset. */
+  maxAgeSeconds: number | null;
+};
+
+/** GET /cors/{bucket}. Always 200; `available` is false with a `reason`. */
+export type CorsStatus = {
+  available: boolean;
+  reason?: string;
+  rules: CorsRule[];
+};
