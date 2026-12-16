@@ -900,6 +900,10 @@ type s3Fixture struct {
 	// error Garage gives for a rule it dislikes.
 	onLifecyclePut func(w http.ResponseWriter, r *http.Request) bool
 
+	// The CORS configuration, kept the same way as the lifecycle one.
+	corsXML string
+	corsSet bool
+
 	adminMu    sync.Mutex
 	adminPaths []string
 	adminURIs  []string
@@ -1255,6 +1259,10 @@ func (f *s3Fixture) handle(w http.ResponseWriter, r *http.Request) {
 	case key == "" && q.Has("lifecycle"):
 		f.handleLifecycle(w, r)
 
+	// GET/PUT/DELETE /{bucket}?cors.
+	case key == "" && q.Has("cors"):
+		f.handleCors(w, r)
+
 	// ListObjectsV2's fixed opPath is "/?list-type=2" (serializers.go:6190).
 	case r.Method == http.MethodGet && key == "" && q.Get("list-type") == "2":
 		if f.onListObjectsV2 != nil && f.onListObjectsV2(w, r) {
@@ -1346,6 +1354,56 @@ func (f *s3Fixture) LifecycleRequests(method string) int {
 	n := 0
 	for _, r := range f.Requests() {
 		if r.Method == method && r.Query.Has("lifecycle") {
+			n++
+		}
+	}
+	return n
+}
+
+// handleCors keeps one CORS configuration the way handleLifecycle keeps a
+// lifecycle one: a PUT's XML comes back verbatim on GET, and with none stored
+// GET answers the way Garage does.
+func (f *s3Fixture) handleCors(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodPut:
+		body, _ := io.ReadAll(r.Body)
+		f.mu.Lock()
+		f.corsXML, f.corsSet = string(body), true
+		f.mu.Unlock()
+		w.WriteHeader(http.StatusOK)
+	case http.MethodDelete:
+		f.mu.Lock()
+		f.corsXML, f.corsSet = "", false
+		f.mu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	case http.MethodGet:
+		f.mu.Lock()
+		body, set := f.corsXML, f.corsSet
+		f.mu.Unlock()
+		if !set {
+			f.writeS3Error(w, http.StatusNotFound, "NoSuchCORSConfiguration", "The CORS configuration does not exist", "")
+			return
+		}
+		w.Header().Set("Content-Type", "application/xml")
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, body)
+	default:
+		w.WriteHeader(http.StatusMethodNotAllowed)
+	}
+}
+
+// CorsXML is the CORS configuration the fake S3 holds ("" when none).
+func (f *s3Fixture) CorsXML() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.corsXML
+}
+
+// CorsRequests counts the CORS requests of one method the fake S3 received.
+func (f *s3Fixture) CorsRequests(method string) int {
+	n := 0
+	for _, r := range f.Requests() {
+		if r.Method == method && r.Query.Has("cors") {
 			n++
 		}
 	}

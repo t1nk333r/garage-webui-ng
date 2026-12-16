@@ -104,6 +104,14 @@ func HandleApiRouter() http.Handler {
 	router.HandleFunc("GET /lifecycle/{bucket}", lifecycle.Get)
 	router.HandleFunc("PUT /lifecycle/{bucket}", lifecycle.Put)
 
+	// CORS rules (cors.go), for web pages on other sites that use the bucket
+	// directly. Owner-only on Garage, and viewed like lifecycle: GET reads, PUT
+	// is refused to a viewer by isViewerAllowed. The console's own responses
+	// carry no CORS headers.
+	cors := &Cors{}
+	router.HandleFunc("GET /cors/{bucket}", cors.Get)
+	router.HandleFunc("PUT /cors/{bucket}", cors.Put)
+
 	metrics := &Metrics{}
 	router.HandleFunc("GET /metrics", metrics.Get)
 
