@@ -1252,64 +1252,135 @@ func objectViewCSP(contentType string) string {
 	return "sandbox; frame-ancestors 'self'"
 }
 
-// bucketCredCacheKey is where getBucketCredentials caches a bucket's
-// credentials. It is keyed by cluster too: two clusters can each have a bucket
-// of the same name, with different keys. The "key:<clusterID>:" prefix is a
-// contract: admin_clusters.go and ProxyHandler drop a whole cluster's entries
-// by it.
+// bucketCredCacheKey is where resolveBucket caches what it found for a
+// bucket. It is keyed by cluster too: two clusters can each have a bucket of
+// the same name, with different keys. The segment is part of the key as the
+// caller wrote it, so a bucket opened by alias and by ID has two entries. The
+// "key:<clusterID>:" prefix is a contract: admin_clusters.go and ProxyHandler
+// drop a whole cluster's entries by it.
 func bucketCredCacheKey(clusterID, bucket string) string {
 	return fmt.Sprintf("key:%s:%s", clusterID, bucket)
 }
 
-func getBucketCredentials(cluster *utils.Cluster, bucket string) (aws.CredentialsProvider, error) {
-	cacheKey := bucketCredCacheKey(cluster.ID, bucket)
-	cacheData := utils.Cache.Get(cacheKey)
-
-	if cacheData != nil {
-		return cacheData.(aws.CredentialsProvider), nil
+// isBucketID reports whether a {bucket} path segment is a Garage bucket ID: 64
+// lowercase hex characters. An S3 bucket name is at most 63 characters, so the
+// two can never be confused.
+func isBucketID(s string) bool {
+	if len(s) != 64 {
+		return false
 	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
+}
 
-	body, err := cluster.Fetch("/v2/GetBucketInfo?globalAlias="+url.QueryEscape(bucket), &utils.FetchOptions{})
+// fetchBucketInfo reads a bucket from the admin API by the {bucket} path
+// segment: by ID when the segment is one, by global alias otherwise. It is the
+// only place that turns a segment into a GetBucketInfo call.
+func fetchBucketInfo(cluster *utils.Cluster, segment string) (schema.Bucket, error) {
+	var info schema.Bucket
+	param := "globalAlias="
+	if isBucketID(segment) {
+		param = "id="
+	}
+	body, err := cluster.Fetch("/v2/GetBucketInfo?"+param+url.QueryEscape(segment), &utils.FetchOptions{})
 	if err != nil {
-		return nil, err
+		return info, err
+	}
+	if err := json.Unmarshal(body, &info); err != nil {
+		return info, err
+	}
+	return info, nil
+}
+
+// bucketTarget is what a {bucket} path segment resolves to: credentials that
+// can read and write the bucket, and the name to send to S3 with them.
+type bucketTarget struct {
+	Creds aws.CredentialsProvider
+	// Name is the bucket name S3 must see for these credentials: a global
+	// alias, or, for a bucket that has none, the chosen key's local alias.
+	Name string
+}
+
+// resolveBucket turns a {bucket} path segment (a global alias, or a bucket ID)
+// into a bucketTarget, cached for an hour under bucketCredCacheKey.
+//
+// Among the keys with read and write access, the first one is used, except
+// that a bucket with no global alias needs one that also has a local alias for
+// it (S3 resolves a bucket name through the signing key's local aliases).
+// Secrets are fetched for the chosen key only.
+func resolveBucket(cluster *utils.Cluster, segment string) (bucketTarget, error) {
+	cacheKey := bucketCredCacheKey(cluster.ID, segment)
+	if cached := utils.Cache.Get(cacheKey); cached != nil {
+		return cached.(bucketTarget), nil
 	}
 
-	var bucketData schema.Bucket
-	if err := json.Unmarshal(body, &bucketData); err != nil {
-		return nil, err
+	bucketData, err := fetchBucketInfo(cluster, segment)
+	if err != nil {
+		return bucketTarget{}, err
 	}
 
-	var key schema.KeyElement
-	var found bool
+	// Addressed by global alias, the segment is already the name S3 wants.
+	name := segment
+	needLocalAlias := false
+	if isBucketID(segment) {
+		if len(bucketData.GlobalAliases) > 0 {
+			name = bucketData.GlobalAliases[0]
+		} else {
+			needLocalAlias = true
+		}
+	}
 
-	for _, k := range bucketData.Keys {
+	var chosen *schema.KeyElement
+	for i := range bucketData.Keys {
+		k := &bucketData.Keys[i]
 		if !k.Permissions.Read || !k.Permissions.Write {
 			continue
 		}
-
-		body, err := cluster.Fetch(fmt.Sprintf("/v2/GetKeyInfo?id=%s&showSecretKey=true", k.AccessKeyID), &utils.FetchOptions{})
-		if err != nil {
-			return nil, err
+		if needLocalAlias {
+			if len(k.BucketLocalAliases) == 0 {
+				continue
+			}
+			name = k.BucketLocalAliases[0]
 		}
-		if err := json.Unmarshal(body, &key); err != nil {
-			return nil, err
-		}
-		found = true
+		chosen = k
 		break
 	}
 
-	if !found || key.AccessKeyID == "" || key.SecretAccessKey == "" {
-		return nil, fmt.Errorf(
+	var key schema.KeyElement
+	if chosen != nil {
+		body, err := cluster.Fetch(fmt.Sprintf("/v2/GetKeyInfo?id=%s&showSecretKey=true", url.QueryEscape(chosen.AccessKeyID)), &utils.FetchOptions{})
+		if err != nil {
+			return bucketTarget{}, err
+		}
+		if err := json.Unmarshal(body, &key); err != nil {
+			return bucketTarget{}, err
+		}
+	}
+
+	if chosen == nil || key.AccessKeyID == "" || key.SecretAccessKey == "" {
+		hint := ""
+		if needLocalAlias {
+			hint = "; a bucket without a global alias also needs that key to have a local alias for it"
+		}
+		return bucketTarget{}, fmt.Errorf(
 			"no access key with read and write permission is assigned to bucket %q; "+
-				"grant a key read and write access to this bucket in the Permissions tab",
-			bucket,
+				"grant a key read and write access to this bucket in the Permissions tab%s",
+			segment, hint,
 		)
 	}
 
-	credential := credentials.NewStaticCredentialsProvider(key.AccessKeyID, key.SecretAccessKey, "")
-	utils.Cache.Set(cacheKey, credential, time.Hour)
+	target := bucketTarget{
+		Creds: credentials.NewStaticCredentialsProvider(key.AccessKeyID, key.SecretAccessKey, ""),
+		Name:  name,
+	}
+	utils.Cache.Set(cacheKey, target, time.Hour)
 
-	return credential, nil
+	return target, nil
 }
 
 // refusedCredentials reports whether err means Garage no longer accepts the
@@ -1367,18 +1438,17 @@ func getS3Client(cluster *utils.Cluster, bucket string) (*s3.Client, string, err
 }
 
 func getS3ClientForEndpoint(cluster *utils.Cluster, bucket, endpoint string) (*s3.Client, string, error) {
-	creds, err := getBucketCredentials(cluster, bucket)
+	target, err := resolveBucket(cluster, bucket)
 	if err != nil {
 		return nil, "", fmt.Errorf("cannot get credentials for bucket %s: %w", bucket, err)
 	}
-	s3Bucket := bucket
 
 	// Determine whether to disable HTTPS
 	disableHTTPS := !strings.HasPrefix(endpoint, "https://")
 
 	// AWS config without BaseEndpoint
 	awsConfig := aws.Config{
-		Credentials: creds,
+		Credentials: target.Creds,
 		Region:      cluster.GetS3Region(),
 	}
 
@@ -1394,5 +1464,5 @@ func getS3ClientForEndpoint(cluster *utils.Cluster, bucket, endpoint string) (*s
 		})
 	}, forgetRefusedCredentials(cluster.ID, bucket))
 
-	return client, s3Bucket, nil
+	return client, target.Name, nil
 }

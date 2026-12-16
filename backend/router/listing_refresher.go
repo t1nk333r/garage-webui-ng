@@ -251,7 +251,7 @@ func (lr *listingRefresher) refreshAlias(ctx context.Context, key listingKey) {
 	if cluster == nil {
 		return
 	}
-	info, err := fetchBucketByAlias(cluster, key.bucket)
+	info, err := fetchBucket(cluster, key.bucket)
 	if err != nil {
 		lr.report(key, err)
 		return

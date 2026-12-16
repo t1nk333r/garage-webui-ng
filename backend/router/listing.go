@@ -185,13 +185,11 @@ func lastListingSync(bucketID string) *schema.DirectoryListingSync {
 
 // --- bucket config --------------------------------------------------------
 
-func fetchBucketByAlias(cluster *utils.Cluster, bucket string) (schema.Bucket, error) {
-	var info schema.Bucket
-	body, err := cluster.Fetch("/v2/GetBucketInfo?globalAlias="+url.QueryEscape(bucket), &utils.FetchOptions{})
+// fetchBucket reads the bucket a {bucket} path segment names: a global alias,
+// or a bucket ID.
+func fetchBucket(cluster *utils.Cluster, bucket string) (schema.Bucket, error) {
+	info, err := fetchBucketInfo(cluster, bucket)
 	if err != nil {
-		return info, fmt.Errorf("cannot read bucket %q: %w", bucket, err)
-	}
-	if err := json.Unmarshal(body, &info); err != nil {
 		return info, fmt.Errorf("cannot read bucket %q: %w", bucket, err)
 	}
 	return info, nil
@@ -1173,7 +1171,7 @@ type Listing struct{}
 // call it.
 func (l *Listing) GetStatus(w http.ResponseWriter, r *http.Request) {
 	bucket := r.PathValue("bucket")
-	info, err := fetchBucketByAlias(utils.ClusterFrom(r.Context()), bucket)
+	info, err := fetchBucket(utils.ClusterFrom(r.Context()), bucket)
 	if err != nil {
 		utils.ResponseError(w, err)
 		return
@@ -1236,9 +1234,16 @@ func (l *Listing) Enable(w http.ResponseWriter, r *http.Request) {
 		theme = &t
 	}
 
-	info, err := fetchBucketByAlias(utils.ClusterFrom(r.Context()), bucket)
+	info, err := fetchBucket(utils.ClusterFrom(r.Context()), bucket)
 	if err != nil {
 		utils.ResponseError(w, err)
+		return
+	}
+	// Listings exist to be served by Garage's website endpoint, which resolves
+	// only global aliases. A bucket opened by ID that has none can be browsed
+	// but not given listings.
+	if len(info.GlobalAliases) == 0 {
+		utils.ResponseErrorStatus(w, errors.New("directory listings need a global alias; add one in the Overview tab"), http.StatusBadRequest)
 		return
 	}
 	if !info.WebsiteAccess {
@@ -1291,7 +1296,7 @@ func (l *Listing) Enable(w http.ResponseWriter, r *http.Request) {
 // direct object URL keeps working; only folder URLs stop resolving.
 func (l *Listing) Disable(w http.ResponseWriter, r *http.Request) {
 	bucket := r.PathValue("bucket")
-	info, err := fetchBucketByAlias(utils.ClusterFrom(r.Context()), bucket)
+	info, err := fetchBucket(utils.ClusterFrom(r.Context()), bucket)
 	if err != nil {
 		utils.ResponseError(w, err)
 		return

@@ -754,3 +754,91 @@ func TestHumanListingSize(t *testing.T) {
 		}
 	}
 }
+
+// --- buckets opened by ID (plan 066) -------------------------------------------
+
+// newLocalAliasListingFixture is a website bucket that has no global alias and
+// is reachable only through one key's local alias. It returns the fixture and
+// the bucket's ID, the only way to name it.
+func newLocalAliasListingFixture(t *testing.T, bucket string) (*s3Fixture, string) {
+	t.Helper()
+	f := newListingFixture(t, bucket)
+	id := f.UseHexBucketID()
+	f.SetGlobalAliases()
+	f.SetKeys(fixtureKey{id: "AKIAKEYB", read: true, write: true, localAliases: []string{"b-name"}})
+	return f, id
+}
+
+func TestListingEnableRefusesABucketWithoutAGlobalAlias(t *testing.T) {
+	f, id := newLocalAliasListingFixture(t, "listing-local-only")
+	f.PutTestObject("a.txt", "a", "text/plain")
+
+	rec := mustListing(t, http.MethodPut, id, http.StatusBadRequest)
+	if !strings.Contains(rec.Body.String(), "global alias") {
+		t.Errorf("error = %s, want it to say a global alias is needed", rec.Body.String())
+	}
+	if n := countS3(f, http.MethodPut, nil); n != 0 {
+		t.Errorf("%d objects written for a bucket that cannot have listings", n)
+	}
+	if n := len(f.Requests()); n != 0 {
+		t.Errorf("%d S3 requests sent before refusing", n)
+	}
+
+	// Status and disable still answer: there is simply no root page.
+	if status := listingStatus(t, id); status.Enabled {
+		t.Errorf("status = %+v, want listing off", status)
+	}
+	mustListing(t, http.MethodDelete, id, http.StatusOK)
+	if n := countS3(f, http.MethodDelete, nil); n != 0 {
+		t.Errorf("disable deleted %d objects", n)
+	}
+}
+
+func TestListingEnableByIDWritesThroughTheGlobalAlias(t *testing.T) {
+	const bucket = "listing-by-id"
+	f := newListingFixture(t, bucket)
+	id := f.UseHexBucketID()
+	f.PutTestObject("a.txt", "a", "text/plain")
+
+	mustListing(t, http.MethodPut, id, http.StatusOK)
+
+	if body := assertGenerated(t, f, "index.html"); !strings.Contains(body, "Index of / · "+bucket) {
+		t.Errorf("root page is not titled with the global alias %q", bucket)
+	}
+	for _, r := range f.Requests() {
+		if got := s3BucketOf(r); got != bucket {
+			t.Errorf("S3 request %s %s addressed bucket %q, want %q", r.Method, r.Path, got, bucket)
+		}
+	}
+}
+
+// A queued refresh for a bucket that cannot have listings finds no root page,
+// so it writes nothing and is not a failure worth logging.
+func TestListingRefreshOfABucketWithoutAGlobalAliasIsANoop(t *testing.T) {
+	f, id := newLocalAliasListingFixture(t, "listing-local-refresh")
+	f.PutTestObject("a.txt", "a", "text/plain")
+	lr := startTestRefresher(t, 10*time.Millisecond)
+
+	notifyListing(utils.Garage, id)
+	waitFor(t, "the refresh", func() bool { return !lr.Pending(utils.Garage, id) })
+	// Pending clears when the run starts; wait for it to finish its HEAD.
+	waitFor(t, "the root check", func() bool { return countS3(f, http.MethodHead, nil) > 0 })
+	time.Sleep(50 * time.Millisecond)
+
+	if n := countS3(f, http.MethodPut, nil) + countS3(f, http.MethodDelete, nil); n != 0 {
+		t.Errorf("the refresh changed %d objects", n)
+	}
+	if n := countS3(f, http.MethodGet, isWalk); n != 0 {
+		t.Errorf("the refresh walked the bucket %d times", n)
+	}
+	for _, r := range f.Requests() {
+		if got := s3BucketOf(r); got != "b-name" {
+			t.Errorf("S3 request %s %s addressed bucket %q, want b-name", r.Method, r.Path, got)
+		}
+	}
+	lr.mu.Lock()
+	defer lr.mu.Unlock()
+	if len(lr.lastErr) != 0 {
+		t.Errorf("the refresh reported a failure: %v", lr.lastErr)
+	}
+}
