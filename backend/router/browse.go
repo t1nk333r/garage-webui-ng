@@ -206,16 +206,26 @@ func (b *Browse) GetOneObject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	object, err := client.GetObject(r.Context(), &s3.GetObjectInput{
+	input := &s3.GetObjectInput{
 		Bucket: aws.String(bucket),
 		Key:    aws.String(key),
-	})
+	}
+	if rng := singleByteRange(r.Header); rng != "" {
+		input.Range = aws.String(rng)
+	}
+	object, err := client.GetObject(r.Context(), input)
 
 	if err != nil {
 		var ae smithy.APIError
-		if errors.As(err, &ae) && ae.ErrorCode() == "NoSuchKey" {
-			utils.ResponseErrorStatus(w, err, http.StatusNotFound)
-			return
+		if errors.As(err, &ae) {
+			switch ae.ErrorCode() {
+			case "NoSuchKey":
+				utils.ResponseErrorStatus(w, err, http.StatusNotFound)
+				return
+			case "InvalidRange":
+				utils.ResponseErrorStatus(w, err, http.StatusRequestedRangeNotSatisfiable)
+				return
+			}
 		}
 
 		utils.ResponseError(w, err)
@@ -231,6 +241,7 @@ func (b *Browse) GetOneObject(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Cache-Control", "max-age=86400")
+	w.Header().Set("Accept-Ranges", "bytes")
 	if object.LastModified != nil {
 		w.Header().Set("Last-Modified", object.LastModified.Format(time.RFC1123))
 	}
@@ -270,6 +281,11 @@ func (b *Browse) GetOneObject(w http.ResponseWriter, r *http.Request) {
 	}
 	if object.ETag != nil {
 		w.Header().Set("Etag", *object.ETag)
+	}
+	// Last, because a header set after WriteHeader is silently dropped.
+	if object.ContentRange != nil {
+		w.Header().Set("Content-Range", *object.ContentRange)
+		w.WriteHeader(http.StatusPartialContent)
 	}
 
 	if _, err := io.Copy(w, object.Body); err != nil {
@@ -1155,6 +1171,48 @@ func isInlineSafe(contentType string) bool {
 		return false
 	}
 	return inlineSafeContentTypes[strings.ToLower(mediaType)]
+}
+
+// singleByteRange returns the request's Range header when it names exactly
+// one byte range and no If-Range accompanies it; otherwise "" (serve the
+// whole object). RFC 9110 §14.2 lets a server ignore Range, and S3 has no
+// multipart/byteranges. If-Range disables ranges because GetObject has no
+// If-Range field and checking it would need a second request; browsers' first
+// media request carries none, so seeking still works (plan 064).
+func singleByteRange(h http.Header) string {
+	if h.Get("If-Range") != "" {
+		return ""
+	}
+	value := h.Get("Range")
+	spec, ok := strings.CutPrefix(value, "bytes=")
+	if !ok || strings.Contains(spec, ",") {
+		return ""
+	}
+	first, last, ok := strings.Cut(spec, "-")
+	if !ok {
+		return ""
+	}
+	switch {
+	case first == "" && last != "":
+		// Suffix range: bytes=-n.
+		if _, err := strconv.ParseUint(last, 10, 64); err != nil {
+			return ""
+		}
+	case first != "":
+		start, err := strconv.ParseUint(first, 10, 64)
+		if err != nil {
+			return ""
+		}
+		if last != "" {
+			end, err := strconv.ParseUint(last, 10, 64)
+			if err != nil || end < start {
+				return ""
+			}
+		}
+	default:
+		return ""
+	}
+	return value
 }
 
 // isPDF reports whether a stored content type is application/pdf, parsed the
