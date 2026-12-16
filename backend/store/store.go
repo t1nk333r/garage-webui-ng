@@ -6,6 +6,7 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -36,6 +37,13 @@ var ErrNoStore = errors.New("user database is not available")
 // Store is a handle on the user database.
 type Store struct {
 	db *sql.DB
+
+	// The session store and its cleanup goroutine (sessions.go), started by
+	// the first Sessions call and stopped by Close.
+	cleanupOnce sync.Once
+	sessions    *SessionStore
+	stopCleanup context.CancelFunc
+	cleanupDone chan struct{}
 }
 
 var (
@@ -110,10 +118,15 @@ func Open(path string) (*Store, error) {
 	return s, nil
 }
 
-// Close releases the underlying database handle.
+// Close stops the session cleanup, if it was started, and releases the
+// underlying database handle.
 func (s *Store) Close() error {
 	if s == nil || s.db == nil {
 		return nil
+	}
+	if s.stopCleanup != nil {
+		s.stopCleanup()
+		<-s.cleanupDone
 	}
 	return s.db.Close()
 }
@@ -164,6 +177,16 @@ var migrations = []string{
 		updated_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
 		updated_by      TEXT NOT NULL DEFAULT ''
 	)`,
+
+	// 5 — sessions (sessions.go), so a restart does not sign everyone out.
+	// token is the SHA-256 scs derives from the cookie value, never the
+	// value itself. expiry is Unix seconds.
+	`CREATE TABLE sessions (
+		token  TEXT PRIMARY KEY,
+		data   BLOB NOT NULL,
+		expiry INTEGER NOT NULL
+	);
+	CREATE INDEX sessions_expiry ON sessions (expiry)`,
 }
 
 // migrate applies every migration newer than the recorded schema version,

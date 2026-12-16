@@ -210,7 +210,7 @@ func oidcEnv(t *testing.T, fp *fakeProvider, extra map[string]string) {
 // oidcApp serves the two sign-in routes and GET /auth/status behind the scs
 // session middleware, as main.go does.
 func oidcApp() http.Handler {
-	sessMgr := utils.InitSessionManager()
+	sessMgr := utils.InitSessionManager(nil)
 	o := &OIDC{}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /auth/oidc/login", o.Login)

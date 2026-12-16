@@ -23,7 +23,7 @@ func TestAuditLog(t *testing.T) {
 	log.SetOutput(&buf)
 	defer log.SetOutput(os.Stderr)
 
-	sessMgr := utils.InitSessionManager() // also sets the package-global utils.Session
+	sessMgr := utils.InitSessionManager(nil) // also sets the package-global utils.Session
 
 	// dummy responds with the given status so we can assert the recorder
 	// captures it (including a denied write's 403).

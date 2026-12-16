@@ -1740,7 +1740,7 @@ func xmlEscape(s string) string {
 // TestAuthMiddlewareAdminAPIIsAdminOnly (backend/middleware/auth_test.go).
 func withDownloadSession(t *testing.T, username string, fn func(r *http.Request)) {
 	t.Helper()
-	sessMgr := utils.InitSessionManager()
+	sessMgr := utils.InitSessionManager(nil)
 	handler := sessMgr.LoadAndSave(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		utils.Session.Set(r, "username", username)
 		fn(r)

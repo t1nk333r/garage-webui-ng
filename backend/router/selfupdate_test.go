@@ -175,7 +175,7 @@ type updateApplySession struct {
 // in-handler backstop — directly.
 func updateApplyHandler(t *testing.T, sess *updateApplySession) http.Handler {
 	t.Helper()
-	sessMgr := utils.InitSessionManager() // also sets the package-global utils.Session
+	sessMgr := utils.InitSessionManager(nil) // also sets the package-global utils.Session
 
 	u := &Update{}
 	mux := http.NewServeMux()

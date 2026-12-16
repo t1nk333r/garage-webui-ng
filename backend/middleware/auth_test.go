@@ -394,7 +394,7 @@ func TestAuthMiddlewareRequiresSession(t *testing.T) {
 	t.Setenv("AUTH_USER_PASS", "")
 	t.Setenv("AUTH_VIEWER_USER_PASS", "")
 
-	sessMgr := utils.InitSessionManager() // also sets the package-global utils.Session
+	sessMgr := utils.InitSessionManager(nil) // also sets the package-global utils.Session
 
 	reached := false
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -419,7 +419,7 @@ func TestAuthMiddlewareRequiresSession(t *testing.T) {
 // without a session, otherwise the UI can never discover that it needs to log
 // in (or run the setup wizard).
 func TestAuthMiddlewareAllowsPublicPath(t *testing.T) {
-	sessMgr := utils.InitSessionManager()
+	sessMgr := utils.InitSessionManager(nil)
 
 	reached := false
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -460,7 +460,7 @@ func TestAuthMiddlewareAllowsSetupPaths(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			sessMgr := utils.InitSessionManager()
+			sessMgr := utils.InitSessionManager(nil)
 
 			reached := false
 			next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -487,7 +487,7 @@ func TestAuthMiddlewareAllowsSetupPaths(t *testing.T) {
 // gets 403 on a write, and 200 on a read. The role now comes from the store
 // row, not the session, so the fixture creates a real viewer account.
 func TestAuthMiddlewareViewerForbidden(t *testing.T) {
-	sessMgr := utils.InitSessionManager()
+	sessMgr := utils.InitSessionManager(nil)
 	st := newAuthTestStore(t)
 	if _, err := st.CreateUser(t.Context(), "a-viewer", "correct-horse-battery", store.RoleViewer); err != nil {
 		t.Fatalf("CreateUser: %v", err)
@@ -526,7 +526,7 @@ func TestAuthMiddlewareAdminAPIIsAdminOnly(t *testing.T) {
 	}
 
 	serve := func(username, method, target string) (int, bool) {
-		sessMgr := utils.InitSessionManager()
+		sessMgr := utils.InitSessionManager(nil)
 		return authRequest(t, sessMgr, true, username, "", method, target)
 	}
 
@@ -546,7 +546,7 @@ func TestAuthMiddlewareAdminAPIIsAdminOnly(t *testing.T) {
 // request, not trusted from the session snapshot taken at login.
 func TestAuthMiddlewareRevalidatesAgainstStore(t *testing.T) {
 	t.Run("a disabled user is rejected on the next request", func(t *testing.T) {
-		sessMgr := utils.InitSessionManager()
+		sessMgr := utils.InitSessionManager(nil)
 		st := newAuthTestStore(t)
 		u, err := st.CreateUser(t.Context(), "will-be-disabled", "correct-horse-battery", store.RoleAdmin)
 		if err != nil {
@@ -572,7 +572,7 @@ func TestAuthMiddlewareRevalidatesAgainstStore(t *testing.T) {
 	})
 
 	t.Run("a demoted admin loses admin access even though the session still says admin", func(t *testing.T) {
-		sessMgr := utils.InitSessionManager()
+		sessMgr := utils.InitSessionManager(nil)
 		st := newAuthTestStore(t)
 		u, err := st.CreateUser(t.Context(), "will-be-demoted", "correct-horse-battery", store.RoleViewer)
 		if err != nil {
@@ -590,7 +590,7 @@ func TestAuthMiddlewareRevalidatesAgainstStore(t *testing.T) {
 	})
 
 	t.Run("a deleted user is rejected, not passed through and not a 500", func(t *testing.T) {
-		sessMgr := utils.InitSessionManager()
+		sessMgr := utils.InitSessionManager(nil)
 		st := newAuthTestStore(t)
 		u, err := st.CreateUser(t.Context(), "will-be-deleted", "correct-horse-battery", store.RoleAdmin)
 		if err != nil {
@@ -610,7 +610,7 @@ func TestAuthMiddlewareRevalidatesAgainstStore(t *testing.T) {
 	})
 
 	t.Run("a promoted viewer gains access even though the session still says viewer", func(t *testing.T) {
-		sessMgr := utils.InitSessionManager()
+		sessMgr := utils.InitSessionManager(nil)
 		st := newAuthTestStore(t)
 		u, err := st.CreateUser(t.Context(), "will-be-promoted", "correct-horse-battery", store.RoleAdmin)
 		if err != nil {
@@ -626,7 +626,7 @@ func TestAuthMiddlewareRevalidatesAgainstStore(t *testing.T) {
 	})
 
 	t.Run("store.Default() == nil is a 500, not a 401", func(t *testing.T) {
-		sessMgr := utils.InitSessionManager()
+		sessMgr := utils.InitSessionManager(nil)
 
 		prev := store.Default()
 		store.SetDefault(nil)
@@ -644,7 +644,7 @@ func TestAuthMiddlewareRevalidatesAgainstStore(t *testing.T) {
 	})
 
 	t.Run("public paths still bypass the store lookup entirely", func(t *testing.T) {
-		sessMgr := utils.InitSessionManager()
+		sessMgr := utils.InitSessionManager(nil)
 
 		// Point at a nil store: if the middleware performed a lookup at all for
 		// a public path, this would 500 instead of 200.
@@ -661,7 +661,7 @@ func TestAuthMiddlewareRevalidatesAgainstStore(t *testing.T) {
 	})
 
 	t.Run("the cache expires so a status change is observed without a new login", func(t *testing.T) {
-		sessMgr := utils.InitSessionManager()
+		sessMgr := utils.InitSessionManager(nil)
 		st := newAuthTestStore(t)
 		u, err := st.CreateUser(t.Context(), "cache-expiry", "correct-horse-battery", store.RoleAdmin)
 		if err != nil {

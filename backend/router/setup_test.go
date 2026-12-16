@@ -19,7 +19,7 @@ import (
 // Everything goes through scs LoadAndSave: calling a session-touching handler
 // directly panics with "scs: no session data in context".
 func setupHandler() http.Handler {
-	sessMgr := utils.InitSessionManager() // also sets the package-global utils.Session
+	sessMgr := utils.InitSessionManager(nil) // also sets the package-global utils.Session
 
 	setup := &Setup{}
 	auth := &Auth{}
@@ -343,7 +343,7 @@ func TestSetupRoutesAreWiredEndToEnd(t *testing.T) {
 	const password = "first-admin-password"
 
 	newTestStore(t)
-	sessMgr := utils.InitSessionManager()
+	sessMgr := utils.InitSessionManager(nil)
 	handler := sessMgr.LoadAndSave(HandleApiRouter())
 
 	// GET /setup/status, anonymous.

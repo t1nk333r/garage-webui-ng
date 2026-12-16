@@ -576,8 +576,21 @@ Both take a positive whole number of hours. A value that does not parse, or
 is `<= 0`, falls back to the default. The server logs a warning when that
 happens instead of silently using a different expiry.
 
-Session data is held in memory, so restarting the process signs everyone out.
-Accounts are unaffected, because they are in the database.
+Sessions are stored in the user database (`DB_PATH`, the `sessions` table), so
+they survive a restart or an update. Everyone is signed out once, by the
+release that introduced this, because sessions that were held in memory are not
+carried over. The server stores a SHA-256 of the token, never the token, so a
+copy of the database (a backup, say) holds nothing that works as a cookie. A
+background pass deletes expired rows every five minutes; an expired row is
+never accepted, whether or not that pass has run yet. Revalidation against the
+user table still applies to a session read from disk: a deleted, disabled or
+demoted account loses access whatever its session row says.
+
+The database belongs to one instance, as the user table does. Running more than
+one instance behind a load balancer therefore needs sticky sessions, or a
+single instance, because a session created on one instance is unknown to the
+others. If the app ever supports several instances properly, sessions and users
+must move to a shared database together.
 
 The server renews the session token on login, on completing setup, after a
 password change and on logout. A session ID planted before a privilege change
@@ -708,7 +721,7 @@ How these commands behave:
   concurrent write safe. The server reads credentials at each login instead of
   caching them, so a reset takes effect at the next sign-in. Stopping the
   service anyway is the cautious choice and costs nothing.
-- Existing sessions stay signed in. Sessions live in memory
+- Existing sessions stay signed in. Sessions are stored in the user database
   ([§8](#8-sessions--csrf)), and a password change, from the CLI or the UI,
   does not end a session that already exists.
 - They run schema migrations, as the server does. Pointing them at an old
@@ -791,8 +804,8 @@ and API read as deliberate choices.
   the account first. Creating it from the provider's claims would need a rule
   for which role it gets.
 - **Signing out at the provider.** Signing out ends the session here only.
-- **Session revocation across restarts.** Sessions are stored in memory today.
-  Storing them on disk would also make "sign out everywhere" possible.
+- **Sign out everywhere.** Sessions are stored in the database now, so a list
+  of them and a "revoke all" would be possible, but there is none yet.
 
 ---
 

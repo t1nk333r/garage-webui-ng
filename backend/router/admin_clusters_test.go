@@ -55,7 +55,7 @@ func clusterAdminFixture(t *testing.T, role string) (*store.Store, http.Handler)
 	utils.SetStoredClusters(nil)
 	t.Cleanup(func() { utils.SetStoredClusters(nil); utils.SetExtraClusters(nil) })
 
-	sessMgr := utils.InitSessionManager()
+	sessMgr := utils.InitSessionManager(nil)
 	ac := &AdminClusters{}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /admin/clusters", ac.List)
