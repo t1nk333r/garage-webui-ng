@@ -148,9 +148,9 @@ out here, so an agent working nearby doesn't fly blind:
   purpose; every page is live data. The logo (a garage door, since 4.4) is
   `src/assets/webui-logo.svg`; every favicon and app icon in `public/` is
   generated from the SVGs in `docs/logo/` by `docs/logo/generate-icons.sh`,
-  so change those and rerun it rather than editing a PNG. Garage's own logo
-  (`garage-logo.svg`) stays only where it stands for Garage itself, the hub
-  of the replication diagram.
+  so change those and rerun it rather than editing a PNG. It is used
+  everywhere the app shows a logo, the replication diagram's hub included;
+  Garage's own mark is no longer shipped.
 - **Operations page.** `src/pages/operations/` drives Garage's node-level
   Admin API endpoints, which take `node` ("*" or a node ID) and answer per node
   as `{success: {node: ...}, error: {node: msg}}`. A 200 can still carry
