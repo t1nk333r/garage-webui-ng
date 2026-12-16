@@ -192,3 +192,20 @@ func TestIsBuildAsset(t *testing.T) {
 		}
 	}
 }
+
+// An installed app reads the manifest; it must go out as a manifest, not as
+// sniffed text, since the scratch image has no system MIME table.
+func TestManifestContentType(t *testing.T) {
+	srv := newUIServer(t)
+
+	res, body := get(t, srv, "/site.webmanifest")
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", res.StatusCode)
+	}
+	if got := res.Header.Get("Content-Type"); got != "application/manifest+json" {
+		t.Errorf("Content-Type = %q, want application/manifest+json", got)
+	}
+	if !strings.Contains(body, `"start_url"`) {
+		t.Errorf("body is not the manifest: %.80q", body)
+	}
+}

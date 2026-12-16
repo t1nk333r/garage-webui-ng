@@ -6,6 +6,7 @@ package ui
 import (
 	"embed"
 	"io/fs"
+	"mime"
 	"net/http"
 	"os"
 	"path"
@@ -24,6 +25,15 @@ const (
 	cacheControlImmutable = "public, max-age=31536000, immutable"
 	cacheControlStatic    = "public, max-age=3600"
 )
+
+// The release image is built FROM scratch, with no /etc/mime.types, and Go's
+// own table has no entry for the web app manifest. Without this the manifest
+// would go out as sniffed text/plain. Its URLs are all relative, so they
+// resolve against wherever the manifest is served and BASE_PATH needs no
+// rewriting inside it.
+func init() {
+	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
+}
 
 // isBuildAsset reports whether p names a build artefact rather than an SPA
 // navigation route.

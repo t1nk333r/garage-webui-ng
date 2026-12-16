@@ -131,6 +131,17 @@ out here, so an agent working nearby doesn't fly blind:
   pastel's shape tokens; a new dark theme must also join `darkThemes`
   (`src/app/themes.ts`) or charts use the light palette. The persisted store is
   versioned — change its shape through `migrateAppState`, never in place.
+- **Installable app (PWA).** `public/site.webmanifest` is static, and
+  every URL in it is relative, so it resolves against wherever the manifest
+  is served and needs no `BASE_PATH` rewriting. It deliberately has no `id`:
+  `id` resolves against the origin, not the manifest, so `"./"` would name
+  the origin root under a base path, while a missing `id` defaults to
+  `start_url`. `src/lib/theme-color.test.ts` guards both. `ui_prod.go`
+  registers the `.webmanifest` MIME type because the scratch image has no
+  system table. `<meta name="theme-color">` is rewritten by `ThemeProvider`
+  (`src/lib/theme-color.ts`) to the color behind the top bar on a phone:
+  base-100 in refined, base-200 in original. There is no service worker on
+  purpose; every page is live data.
 - **Directory listings.** `backend/router/listing.go` writes one generated
   `index.html` per folder into a website bucket (Garage never lists folders),
   and `listing_refresher.go` keeps them current: a 5 s debounce after the
