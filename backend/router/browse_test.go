@@ -3,6 +3,7 @@ package router
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"crypto/md5"
 	"crypto/sha256"
 	"encoding/hex"
@@ -29,6 +30,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awshttp "github.com/aws/aws-sdk-go-v2/aws/transport/http"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/aws/smithy-go"
 	smithyhttp "github.com/aws/smithy-go/transport/http"
@@ -929,6 +931,7 @@ type fixtureRequest struct {
 type fixtureKey struct {
 	id           string
 	read, write  bool
+	owner        bool     // the Owner permission, which bucket configuration needs
 	localAliases []string // this key's local aliases for the bucket
 }
 
@@ -973,7 +976,7 @@ func newS3Fixture(t *testing.T, bucket string) *s3Fixture {
 				for _, k := range f.keys {
 					keys = append(keys, schema.KeyElement{
 						AccessKeyID:        k.id,
-						Permissions:        schema.Permissions{Read: k.read, Write: k.write},
+						Permissions:        schema.Permissions{Read: k.read, Write: k.write, Owner: k.owner},
 						BucketLocalAliases: k.localAliases,
 					})
 				}
@@ -1002,6 +1005,9 @@ func newS3Fixture(t *testing.T, bucket string) *s3Fixture {
 				return
 			}
 			_ = json.NewEncoder(w).Encode(info)
+		case r.URL.Path == "/v2/DenyBucketKey":
+			// Only the proxy's cache eviction cares about this one succeeding.
+			w.WriteHeader(http.StatusOK)
 		case strings.HasPrefix(r.URL.Path, "/v2/ListBuckets"):
 			_ = json.NewEncoder(w).Encode([]schema.GetBucketsRes{
 				{ID: f.BucketID(), GlobalAliases: []string{bucket}},
@@ -3335,5 +3341,172 @@ func TestResolveBucketByIDDropsRefusedCredentials(t *testing.T) {
 	}
 	if got := countKeyInfo(f); got != 2 {
 		t.Errorf("GetKeyInfo calls = %d, want 2: the refused entry for the ID-addressed bucket was not dropped", got)
+	}
+}
+
+// --- owner keys for bucket configuration (plan 068) ------------------------------
+
+// ownerList lists the bucket's root through an owner client, and returns the
+// error, if any. It is the cheapest S3 call the fixture already fakes.
+func ownerList(t *testing.T, f *s3Fixture, segment string) error {
+	t.Helper()
+	client, s3Bucket, err := getS3OwnerClient(utils.ClusterFrom(context.Background()), segment)
+	if err != nil {
+		return err
+	}
+	_, err = client.ListObjectsV2(context.Background(), &s3.ListObjectsV2Input{Bucket: &s3Bucket})
+	return err
+}
+
+func TestResolveBucketOwnerPicksTheOwnerKey(t *testing.T) {
+	f := newS3Fixture(t, "owner-pick-bucket")
+	f.SetKeys(
+		fixtureKey{id: "AKIARW", read: true, write: true},
+		fixtureKey{id: "AKIAOWNER", owner: true},
+	)
+
+	if err := ownerList(t, f, f.bucket); err != nil {
+		t.Fatalf("owner request failed: %v", err)
+	}
+	for _, r := range f.Requests() {
+		if got := signingKeyOf(r); got != "AKIAOWNER" {
+			t.Errorf("request signed by %q, want the owner key AKIAOWNER", got)
+		}
+	}
+	if got := getKeyInfoIDs(t, f); len(got) != 1 || got[0] != "AKIAOWNER" {
+		t.Errorf("GetKeyInfo was asked for %v, want only AKIAOWNER", got)
+	}
+}
+
+func TestResolveBucketOwnerWithoutAnOwnerKeyFails(t *testing.T) {
+	f := newS3Fixture(t, "owner-none-bucket")
+	f.SetKeys(fixtureKey{id: "AKIARW", read: true, write: true})
+
+	err := ownerList(t, f, f.bucket)
+	if err == nil || !strings.Contains(err.Error(), "Owner permission") {
+		t.Fatalf("error = %v, want it to mention the Owner permission", err)
+	}
+	if n := len(f.Requests()); n != 0 {
+		t.Errorf("%d S3 requests sent without an owner key", n)
+	}
+	if got := getKeyInfoIDs(t, f); len(got) != 0 {
+		t.Errorf("GetKeyInfo was asked for %v, want no secret fetched", got)
+	}
+	// The read-write path is unaffected by there being no owner.
+	if rec := listSegment(f.bucket); rec.Code != http.StatusOK {
+		t.Errorf("read-write listing status = %d, want 200, body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestResolveBucketOwnerSkipsAKeyWithoutALocalAlias(t *testing.T) {
+	f := newS3Fixture(t, "owner-local-alias-bucket")
+	id := f.UseHexBucketID()
+	f.SetGlobalAliases()
+	f.SetKeys(
+		fixtureKey{id: "AKIAOWNERNOALIAS", owner: true},
+		fixtureKey{id: "AKIAOWNERALIAS", owner: true, localAliases: []string{"o-name"}},
+	)
+
+	if err := ownerList(t, f, id); err != nil {
+		t.Fatalf("owner request failed: %v", err)
+	}
+	assertS3Bucket(t, f, "o-name")
+	if got := getKeyInfoIDs(t, f); len(got) != 1 || got[0] != "AKIAOWNERALIAS" {
+		t.Errorf("GetKeyInfo was asked for %v, want only AKIAOWNERALIAS", got)
+	}
+}
+
+func TestResolveBucketCachesEachNeedSeparately(t *testing.T) {
+	f := newS3Fixture(t, "owner-cache-bucket")
+	f.SetKeys(
+		fixtureKey{id: "AKIARW", read: true, write: true},
+		fixtureKey{id: "AKIAOWNER", owner: true},
+	)
+	cluster := utils.ClusterFrom(context.Background())
+
+	for _, need := range []keyNeed{needReadWrite, needOwner} {
+		if _, err := resolveBucket(cluster, f.bucket, need); err != nil {
+			t.Fatal(err)
+		}
+	}
+	base := bucketCredCacheKey(cluster.ID, f.bucket)
+	if utils.Cache.Get(base) == nil || utils.Cache.Get(base+"#owner") == nil {
+		t.Fatalf("want cache entries %q and %q", base, base+"#owner")
+	}
+	keyID := func(cacheKey string) string {
+		c, err := utils.Cache.Get(cacheKey).(bucketTarget).Creds.Retrieve(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c.AccessKeyID
+	}
+	if rw, owner := keyID(base), keyID(base+"#owner"); rw != "AKIARW" || owner != "AKIAOWNER" {
+		t.Errorf("cached keys = %q and %q, want AKIARW and AKIAOWNER", rw, owner)
+	}
+	if got := getKeyInfoIDs(t, f); len(got) != 2 {
+		t.Errorf("GetKeyInfo was asked for %v, want one call per need", got)
+	}
+	// Both are served from the cache the second time.
+	_, _ = resolveBucket(cluster, f.bucket, needReadWrite)
+	_, _ = resolveBucket(cluster, f.bucket, needOwner)
+	if got := getKeyInfoIDs(t, f); len(got) != 2 {
+		t.Errorf("GetKeyInfo calls after a cached lookup = %d, want still 2", len(got))
+	}
+}
+
+func TestOwnerClientRefusedCredentialsEvictOnlyTheOwnerEntry(t *testing.T) {
+	f := newS3Fixture(t, "owner-evict-bucket")
+	f.SetKeys(
+		fixtureKey{id: "AKIARW", read: true, write: true},
+		fixtureKey{id: "AKIAOWNER", owner: true},
+	)
+	cluster := utils.ClusterFrom(context.Background())
+	if _, err := resolveBucket(cluster, f.bucket, needReadWrite); err != nil {
+		t.Fatal(err)
+	}
+	if err := ownerList(t, f, f.bucket); err != nil {
+		t.Fatalf("owner request failed: %v", err)
+	}
+	base := bucketCredCacheKey(cluster.ID, f.bucket)
+
+	f.onListObjectsV2 = func(w http.ResponseWriter, r *http.Request) bool {
+		w.Header().Set("Content-Type", "application/xml")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = io.WriteString(w, `<?xml version="1.0" encoding="UTF-8"?><Error><Code>AccessDenied</Code><Message>Forbidden</Message></Error>`)
+		return true
+	}
+	if err := ownerList(t, f, f.bucket); err == nil {
+		t.Fatal("a 403 from S3 was not an error")
+	}
+	if utils.Cache.Get(base+"#owner") != nil {
+		t.Error("the refused owner entry is still cached")
+	}
+	if utils.Cache.Get(base) == nil {
+		t.Error("a refusal of the owner key dropped the read-write entry")
+	}
+}
+
+func TestProxiedKeyChangeEvictsBothNeeds(t *testing.T) {
+	f := newS3Fixture(t, "owner-proxy-bucket")
+	f.SetKeys(
+		fixtureKey{id: "AKIARW", read: true, write: true},
+		fixtureKey{id: "AKIAOWNER", owner: true},
+	)
+	cluster := utils.ClusterFrom(context.Background())
+	for _, need := range []keyNeed{needReadWrite, needOwner} {
+		if _, err := resolveBucket(cluster, f.bucket, need); err != nil {
+			t.Fatal(err)
+		}
+	}
+	base := bucketCredCacheKey(cluster.ID, f.bucket)
+
+	rec := httptest.NewRecorder()
+	ProxyHandler(rec, httptest.NewRequest(http.MethodPost, "/v2/DenyBucketKey", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("proxied DenyBucketKey status = %d, want 200", rec.Code)
+	}
+	if utils.Cache.Get(base) != nil || utils.Cache.Get(base+"#owner") != nil {
+		t.Errorf("DenyBucketKey left a cached entry behind (rw=%v owner=%v)",
+			utils.Cache.Get(base) != nil, utils.Cache.Get(base+"#owner") != nil)
 	}
 }
