@@ -1,4 +1,4 @@
-import garageLogo from "@/assets/garage-logo.svg";
+import webuiLogo from "@/assets/webui-logo.svg";
 import { PROJECT_URL } from "@/lib/consts";
 import { cn } from "@/lib/utils";
 import { CircleAlert, Eye, EyeOff, Globe } from "lucide-react";
@@ -24,7 +24,7 @@ export const RefinedAuthShell = ({
   <div className="rf-login">
     <div className="rf-login-side">
       <header className="rf-login-brand">
-        <img src={garageLogo} alt="" className="h-6 w-auto" />
+        <img src={webuiLogo} alt="" className="h-6 w-auto" />
         <span className="text-[0.9375rem] font-semibold tracking-[-0.01em]">
           Garage
           <span className="rf-muted ml-1.5 font-medium">WebUI-NG</span>

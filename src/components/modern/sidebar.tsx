@@ -1,4 +1,4 @@
-import garageLogo from "@/assets/garage-logo.svg";
+import webuiLogo from "@/assets/webui-logo.svg";
 import { useConfig } from "@/hooks/useConfig";
 import { PROJECT_URL } from "@/lib/consts";
 import { cn } from "@/lib/utils";
@@ -23,7 +23,7 @@ const ModernSidebar = () => {
         to="/"
         className="flex h-14 shrink-0 items-center gap-2.5 border-b border-base-300 px-4"
       >
-        <img src={garageLogo} alt="" className="h-7 w-auto" />
+        <img src={webuiLogo} alt="" className="h-7 w-auto" />
         <span className="text-[17px] font-semibold tracking-tight">
           WebUI-NG
         </span>

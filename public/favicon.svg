@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Garage WebUI-NG">
+  <path d="M4 13.2 16 5l12 8.2V26a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z" fill="#f0833f"/>
+  <rect x="8.5" y="14.5" width="15" height="2.6" rx="1.3" fill="#24273a"/>
+  <rect x="8.5" y="19" width="15" height="2.6" rx="1.3" fill="#24273a"/>
+  <rect x="8.5" y="23.5" width="15" height="2.6" rx="1.3" fill="#24273a"/>
+</svg>

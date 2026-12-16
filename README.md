@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="src/assets/garage-logo.svg" alt="Garage WebUI-NG" width="120" />
+<img src="src/assets/webui-logo.svg" alt="Garage WebUI-NG" width="96" />
 
 # Garage WebUI-NG
 
