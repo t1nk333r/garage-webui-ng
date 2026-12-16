@@ -2,6 +2,7 @@ package router
 
 import (
 	"archive/zip"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -25,6 +26,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/aws/smithy-go"
+	"github.com/aws/smithy-go/middleware"
 )
 
 type Browse struct{}
@@ -1250,10 +1252,17 @@ func objectViewCSP(contentType string) string {
 	return "sandbox; frame-ancestors 'self'"
 }
 
+// bucketCredCacheKey is where getBucketCredentials caches a bucket's
+// credentials. It is keyed by cluster too: two clusters can each have a bucket
+// of the same name, with different keys. The "key:<clusterID>:" prefix is a
+// contract: admin_clusters.go and ProxyHandler drop a whole cluster's entries
+// by it.
+func bucketCredCacheKey(clusterID, bucket string) string {
+	return fmt.Sprintf("key:%s:%s", clusterID, bucket)
+}
+
 func getBucketCredentials(cluster *utils.Cluster, bucket string) (aws.CredentialsProvider, error) {
-	// Keyed by cluster too: two clusters can each have a bucket of the same
-	// name, with different keys.
-	cacheKey := fmt.Sprintf("key:%s:%s", cluster.ID, bucket)
+	cacheKey := bucketCredCacheKey(cluster.ID, bucket)
 	cacheData := utils.Cache.Get(cacheKey)
 
 	if cacheData != nil {
@@ -1303,6 +1312,52 @@ func getBucketCredentials(cluster *utils.Cluster, bucket string) (aws.Credential
 	return credential, nil
 }
 
+// refusedCredentials reports whether err means Garage no longer accepts the
+// credentials cached for a bucket: any HTTP 403, or a NoSuchBucket answer (the
+// alias now names a different bucket, or none). It goes by status because a
+// HeadObject 403 has no body and so no error code. A missing object
+// (NoSuchKey, 404) says nothing about the credentials.
+func refusedCredentials(err error) bool {
+	if err == nil {
+		return false
+	}
+	var withStatus interface{ HTTPStatusCode() int }
+	if errors.As(err, &withStatus) && withStatus.HTTPStatusCode() == http.StatusForbidden {
+		return true
+	}
+	var apiErr smithy.APIError
+	return errors.As(err, &apiErr) && apiErr.ErrorCode() == "NoSuchBucket"
+}
+
+// forgetRefusedCredentials returns an S3 client option that drops the bucket's
+// cached credentials whenever Garage refuses them, so the next request fetches
+// a fresh key instead of failing until the entry expires. This covers a key
+// that was denied, deleted or expired, or an alias that moved, by any means
+// (this console, the garage CLI, another console). It never retries: replaying
+// a PUT body is unsafe, and the next request already recovers. The error is
+// returned unchanged.
+func forgetRefusedCredentials(clusterID, bucket string) func(*s3.Options) {
+	cacheKey := bucketCredCacheKey(clusterID, bucket)
+	return func(o *s3.Options) {
+		o.APIOptions = append(o.APIOptions, func(stack *middleware.Stack) error {
+			return stack.Deserialize.Add(middleware.DeserializeMiddlewareFunc(
+				"ForgetRefusedBucketCredentials",
+				func(ctx context.Context, in middleware.DeserializeInput, next middleware.DeserializeHandler) (
+					middleware.DeserializeOutput, middleware.Metadata, error,
+				) {
+					out, md, err := next.HandleDeserialize(ctx, in)
+					if refusedCredentials(err) && utils.Cache != nil {
+						utils.Cache.Delete(cacheKey)
+					}
+					return out, md, err
+				},
+			// Before, not After: the operation's own deserializer is what turns
+			// a 403 into an error, so this must wrap it to see that error.
+			), middleware.Before)
+		})
+	}
+}
+
 func getS3Client(cluster *utils.Cluster, bucket string) (*s3.Client, error) {
 	return getS3ClientForEndpoint(cluster, bucket, cluster.GetS3Endpoint())
 }
@@ -1332,7 +1387,7 @@ func getS3ClientForEndpoint(cluster *utils.Cluster, bucket, endpoint string) (*s
 				SigningRegion: cluster.GetS3Region(),
 			}, nil
 		})
-	})
+	}, forgetRefusedCredentials(cluster.ID, bucket))
 
 	return client, nil
 }

@@ -49,6 +49,13 @@ func (c *CacheManager) IsExpired(entry CacheEntry) bool {
 	return entry.expiresAt.Before(time.Now())
 }
 
+// Delete drops the entry stored under exactly key. Use it rather than
+// DeletePrefix for a single entry, since "key:c:foo" is a prefix of
+// "key:c:foobar".
+func (c *CacheManager) Delete(key string) {
+	c.cache.Delete(key)
+}
+
 // DeletePrefix drops every entry whose key starts with prefix, such as the
 // cached bucket keys of a cluster that was edited or removed.
 func (c *CacheManager) DeletePrefix(prefix string) {
