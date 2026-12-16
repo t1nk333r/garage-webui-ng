@@ -11,7 +11,7 @@ import {
 } from "../schema";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { assignNodeDialog } from "../stores";
 import FormControl from "@/components/ui/form-control";
 import Select2 from "@/components/ui/select";
@@ -52,16 +52,32 @@ const AssignNodeDialog = () => {
     },
   });
 
+  // The node's capacity as loaded, with what the form showed for it. Saving
+  // without touching the capacity sends these bytes, not the displayed value,
+  // which may be rounded to three decimals.
+  const loadedCapacity = useRef<{
+    bytes: number;
+    value: number;
+    unit?: (typeof capacityUnits)[number];
+  } | null>(null);
+
   useEffect(() => {
     if (data) {
       const isGateway = data.capacity === null;
       const cap = parseCapacity(data.capacity);
+      loadedCapacity.current =
+        data.capacity && cap.unit
+          ? { bytes: data.capacity, value: cap.value, unit: cap.unit }
+          : null;
 
       form.reset({
         ...defaultValues,
         ...data,
         capacity: cap.value,
-        capacityUnit: cap.unit,
+        // A gateway has no capacity and so no unit; the schema still requires
+        // one, and without a fallback saving a gateway fails validation on a
+        // field the form does not show.
+        capacityUnit: cap.unit ?? defaultValues.capacityUnit,
         isGateway,
       });
     }
@@ -104,9 +120,16 @@ const AssignNodeDialog = () => {
   }, [cluster, layout]);
 
   const onSubmit = form.handleSubmit((values) => {
-    const capacity = !values.isGateway
-      ? calculateCapacity(values.capacity, values.capacityUnit)
-      : null;
+    const loaded = loadedCapacity.current;
+    const unchanged =
+      loaded !== null &&
+      Number(values.capacity) === loaded.value &&
+      values.capacityUnit === loaded.unit;
+    const capacity = values.isGateway
+      ? null
+      : unchanged
+      ? loaded.bytes
+      : calculateCapacity(values.capacity, values.capacityUnit);
     const data = {
       id: values.nodeId,
       zone: values.zone,
@@ -192,6 +215,8 @@ const AssignNodeDialog = () => {
                 render={(field) => (
                   <Input
                     type="number"
+                    step="any"
+                    min={0}
                     name={field.name}
                     ref={field.ref}
                     onBlur={field.onBlur}
