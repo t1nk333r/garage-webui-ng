@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CORS_METHODS } from "../types";
 
 export const addAliasSchema = z.object({
   alias: z.string().min(1, "Alias is required"),
@@ -148,3 +149,98 @@ export const lifecycleFormSchema = z
   });
 
 export type LifecycleFormSchema = z.infer<typeof lifecycleFormSchema>;
+
+// --- CORS rules ----------------------------------------------------------------
+
+export const CORS_MAX_AGE_LIMIT = 86400;
+
+const NO_ORIGIN = "Add at least one origin";
+const NO_METHOD = "Choose at least one method";
+const ORIGIN_MESSAGE =
+  "Use * or an address like https://app.example.com (no path, one * at most)";
+const HEADER_MESSAGE = "Use header names only, like Content-Type or *";
+const MAX_AGE_MESSAGE = `Enter a whole number of seconds from 0 to ${CORS_MAX_AGE_LIMIT}`;
+
+/** `*`, or scheme://host[:port] with at most one `*` and nothing after it. */
+export const isCorsOrigin = (o: string) => {
+  if (o === "*") return true;
+  if (/\s/.test(o) || (o.match(/\*/g)?.length ?? 0) > 1) return false;
+  const m = /^([A-Za-z][A-Za-z0-9+.-]*):\/\/(.+)$/.exec(o);
+  return m !== null && !/[/?#@\\]/.test(m[2]);
+};
+
+/** An HTTP token, which includes the `*` wildcard. */
+export const isHeaderName = (h: string) => /^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/.test(h);
+
+const isMaxAge = (n: number) =>
+  Number.isInteger(n) && n >= 0 && n <= CORS_MAX_AGE_LIMIT;
+
+/**
+ * A rule as the API takes it. The backend checks the same things; this keeps a
+ * bad rule from ever leaving the browser.
+ */
+export const corsRuleSchema = z
+  .object({
+    id: z.string().max(255, "A name can be at most 255 characters"),
+    allowedOrigins: z.array(z.string()),
+    allowedMethods: z.array(z.enum(CORS_METHODS)),
+    allowedHeaders: z.array(z.string()),
+    exposeHeaders: z.array(z.string()),
+    maxAgeSeconds: z.number().nullable(),
+  })
+  .superRefine((r, ctx) => {
+    const issue = (message: string) => ctx.addIssue({ code: "custom", message });
+    if (r.allowedOrigins.length === 0) issue(NO_ORIGIN);
+    if (r.allowedMethods.length === 0) issue(NO_METHOD);
+    if (!r.allowedOrigins.every(isCorsOrigin)) issue(ORIGIN_MESSAGE);
+    if (![...r.allowedHeaders, ...r.exposeHeaders].every(isHeaderName)) {
+      issue(HEADER_MESSAGE);
+    }
+    if (r.maxAgeSeconds != null && !isMaxAge(r.maxAgeSeconds)) {
+      issue(MAX_AGE_MESSAGE);
+    }
+  });
+
+export const corsRulesSchema = z.array(corsRuleSchema).max(100);
+
+/**
+ * The Add / Edit rule form. Lists are one entry per line and the max age stays
+ * text, so an empty box is "not set" rather than 0.
+ */
+export const corsFormSchema = z
+  .object({
+    origins: z.string(),
+    methods: z.object({
+      GET: z.boolean(),
+      PUT: z.boolean(),
+      POST: z.boolean(),
+      DELETE: z.boolean(),
+      HEAD: z.boolean(),
+    }),
+    allowedHeaders: z.string(),
+    exposeHeaders: z.string(),
+    maxAge: z.string().trim(),
+  })
+  .superRefine((v, ctx) => {
+    const issue = (path: string[], message: string) =>
+      ctx.addIssue({ code: "custom", path, message });
+    const lines = (text: string) =>
+      text.split("\n").map((l) => l.trim()).filter(Boolean);
+
+    const origins = lines(v.origins);
+    if (origins.length === 0) issue(["origins"], NO_ORIGIN);
+    else if (!origins.every(isCorsOrigin)) issue(["origins"], ORIGIN_MESSAGE);
+
+    if (!Object.values(v.methods).some(Boolean)) issue(["methods"], NO_METHOD);
+    if (!lines(v.allowedHeaders).every(isHeaderName)) {
+      issue(["allowedHeaders"], HEADER_MESSAGE);
+    }
+    if (!lines(v.exposeHeaders).every(isHeaderName)) {
+      issue(["exposeHeaders"], HEADER_MESSAGE);
+    }
+    if (v.maxAge !== "" && !isMaxAge(Number(v.maxAge))) {
+      issue(["maxAge"], MAX_AGE_MESSAGE);
+    }
+  });
+
+export type CorsFormSchema = z.infer<typeof corsFormSchema>;

@@ -6,6 +6,7 @@ import AliasesSection from "./overview-aliases";
 import QuotaSection from "./overview-quota";
 import MultipartUploadsSection from "./multipart-uploads";
 import LifecycleRulesSection from "./lifecycle-rules";
+import CorsRulesSection from "./cors-rules";
 import { useBucketContext } from "../context";
 
 const OverviewTab = () => {
@@ -50,6 +51,7 @@ const OverviewTab = () => {
       </div>
 
       <LifecycleRulesSection />
+      <CorsRulesSection />
     </div>
   );
 };
