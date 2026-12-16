@@ -32,22 +32,40 @@ export const calculateCapacity = (
   unit?: (typeof capacityUnits)[number]
 ) => {
   if (!value || !unit) return 0;
-  return value * 1000 ** (capacityUnits.indexOf(unit) + 2);
+  // Garage stores a layout role's capacity as an integer number of bytes.
+  return Math.round(value * 1000 ** (capacityUnits.indexOf(unit) + 2));
 };
 
+const unitSize = (index: number) => 1000 ** (index + 2);
+
+// Shows a byte count in the largest unit where it reads at least 1 and is
+// exact to three decimals (1.8 TB, 900 GB). A value that is exact in no unit
+// is rounded to three decimals instead; the dialog keeps the original bytes
+// for that case, so rounding here never reaches Garage unless it is edited.
 export const parseCapacity = (value?: number | null) => {
   if (!value) {
     return { value: 0, unit: undefined };
   }
 
+  const round3 = (n: number) => Math.round(n * 1000) / 1000;
+
   for (let i = capacityUnits.length - 1; i >= 0; i--) {
-    if (value >= 1000 ** (i + 2)) {
-      return {
-        value: Math.floor(value / 1000 ** (i + 2)),
-        unit: capacityUnits[i],
-      };
+    const size = unitSize(i);
+    // Integer modulo is exact; dividing first and comparing decimals is not.
+    if (
+      value >= size &&
+      Number.isInteger(value) &&
+      value % (size / 1000) === 0
+    ) {
+      return { value: value / size, unit: capacityUnits[i] };
     }
   }
 
-  return { value, unit: undefined };
+  for (let i = capacityUnits.length - 1; i >= 0; i--) {
+    if (value >= unitSize(i)) {
+      return { value: round3(value / unitSize(i)), unit: capacityUnits[i] };
+    }
+  }
+
+  return { value: round3(value / unitSize(0)), unit: capacityUnits[0] };
 };
