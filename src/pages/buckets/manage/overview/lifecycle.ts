@@ -48,6 +48,27 @@ export const describeActions = (rule: LifecycleRule): string[] => {
 export const deletingRules = (rules: LifecycleRule[]): LifecycleRule[] =>
   rules.filter((r) => r.enabled && describeExpiration(r) !== null);
 
+const sameRule = (a: LifecycleRule, b: LifecycleRule) =>
+  a.id === b.id &&
+  a.enabled === b.enabled &&
+  a.prefix === b.prefix &&
+  a.sizeGreaterThan === b.sizeGreaterThan &&
+  a.sizeLessThan === b.sizeLessThan &&
+  a.expirationDays === b.expirationDays &&
+  a.expirationDate === b.expirationDate &&
+  a.abortUploadsAfterDays === b.abortUploadsAfterDays;
+
+/**
+ * The deleting rules in `next` that are not already saved exactly as they are:
+ * added, edited or turned back on. Only these need confirming; removing or
+ * disabling a rule, or editing one that never deletes, deletes nothing new.
+ */
+export const newDeletingRules = (
+  next: LifecycleRule[],
+  saved: LifecycleRule[]
+): LifecycleRule[] =>
+  deletingRules(next).filter((r) => !saved.some((s) => sameRule(r, s)));
+
 export const emptyRule = (): LifecycleRule => ({
   id: "",
   enabled: true,

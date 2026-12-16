@@ -174,6 +174,38 @@ describe("LifecycleRulesSection", () => {
     ]);
   });
 
+  it("does not ask again when a save adds no new deletion", async () => {
+    // An existing deleting rule stays as it is; disabling the other rule and
+    // removing one must not ask about the rule that was already saved.
+    setRules(rule(), abortOnly);
+    renderSection();
+
+    await userEvent.click(
+      screen.getByRole("checkbox", { name: "Enable stale-uploads" })
+    );
+    expect(confirmShowing()).toBe(false);
+    expect(mocks.mutate).toHaveBeenCalledWith([
+      rule(),
+      { ...abortOnly, enabled: false },
+    ]);
+
+    mocks.mutate.mockReset();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Remove stale-uploads" })
+    );
+    expect(confirmShowing()).toBe(false);
+    expect(mocks.mutate).toHaveBeenCalledWith([rule()]);
+  });
+
+  it("asks when a deleting rule is turned back on", async () => {
+    setRules(rule({ enabled: false }));
+    renderSection();
+
+    await userEvent.click(screen.getByRole("checkbox", { name: "Enable logs-90d" }));
+    expect(confirmShowing()).toBe(true);
+    expect(mocks.mutate).not.toHaveBeenCalled();
+  });
+
   it("removes the last rule by sending an empty list", async () => {
     setRules(rule({ expirationDays: null, abortUploadsAfterDays: 3 }));
     renderSection();

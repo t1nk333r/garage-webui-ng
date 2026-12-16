@@ -15,10 +15,10 @@ import { lifecycleRulesSchema } from "../schema";
 import LifecycleConfirm from "./lifecycle-confirm";
 import LifecycleRuleDialog from "./lifecycle-rule-dialog";
 import {
-  deletingRules,
   describeActions,
   describeScope,
   emptyRule,
+  newDeletingRules,
 } from "./lifecycle";
 
 /** The rule form is open on this rule; `index` is null for a new one. */
@@ -71,7 +71,7 @@ const LifecycleRulesSection = () => {
       setEditor(draft);
       return;
     }
-    if (deletingRules(next).length > 0) {
+    if (newDeletingRules(next, rules).length > 0) {
       setConfirm(next);
       return;
     }
@@ -88,10 +88,17 @@ const LifecycleRulesSection = () => {
     save(next);
   };
 
-  const onToggle = (index: number) =>
+  // Neither comes from the rule form, so a refused save must not reopen an
+  // older form left in `draft`.
+  const onToggle = (index: number) => {
+    setDraft(null);
     save(rules.map((r, i) => (i === index ? { ...r, enabled: !r.enabled } : r)));
+  };
 
-  const onRemove = (index: number) => save(rules.filter((_, i) => i !== index));
+  const onRemove = (index: number) => {
+    setDraft(null);
+    save(rules.filter((_, i) => i !== index));
+  };
 
   const body = () => {
     if (query.error) {
@@ -217,7 +224,7 @@ const LifecycleRulesSection = () => {
       />
       <LifecycleConfirm
         isOpen={confirm !== null}
-        rules={deletingRules(confirm ?? [])}
+        rules={newDeletingRules(confirm ?? [], rules)}
         onCancel={() => {
           setConfirm(null);
           setEditor(draft);
