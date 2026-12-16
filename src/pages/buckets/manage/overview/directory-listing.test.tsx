@@ -111,13 +111,14 @@ describe("DirectoryListingSection", () => {
 
   it("picking a page theme regenerates the pages in it", async () => {
     const user = userEvent.setup();
+    // Nord was retired in 4.4; pages made in it keep it until another is picked.
     renderSection(status({ enabled: true, theme: "nord" }));
 
     const select = screen.getByRole("combobox", { name: /page theme/i });
     expect(select).toHaveValue("nord");
 
-    await user.selectOptions(select, "dracula");
-    expect(mocks.enable.mutate).toHaveBeenLastCalledWith(themeOf("dracula"));
+    await user.selectOptions(select, "dark-mono");
+    expect(mocks.enable.mutate).toHaveBeenLastCalledWith(themeOf("dark-mono"));
 
     await user.selectOptions(select, "");
     expect(mocks.enable.mutate).toHaveBeenLastCalledWith({ name: "" });
@@ -130,7 +131,7 @@ describe("DirectoryListingSection", () => {
 
     await user.selectOptions(
       screen.getByRole("combobox", { name: /page theme/i }),
-      "nord"
+      "mono"
     );
     expect(mocks.enable.mutate).not.toHaveBeenCalled();
   });

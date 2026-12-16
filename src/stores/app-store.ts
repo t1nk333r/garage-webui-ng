@@ -1,5 +1,5 @@
 import { DEFAULT_DESIGN, Design, designs } from "@/app/designs";
-import { DEFAULT_THEME, Themes, themes } from "@/app/themes";
+import { DEFAULT_THEME, retiredThemes, Themes, themes } from "@/app/themes";
 import { createStore } from "zustand";
 import { persist } from "zustand/middleware";
 
@@ -22,7 +22,9 @@ const initialState: AppState = {
  * was picked by hand and is kept. Version 1 also stored `uiStyle`, the choice
  * between the modern and classic layouts; the classic layout is gone, so it is
  * dropped. Version 3 added `design`; a state from before it has never chosen
- * one and gets the default. Unknown values fall back to the defaults.
+ * one and gets the default. Version 4 retired nine stock themes; a state that
+ * chose one moves to the kept theme closest to it (`retiredThemes`). Unknown
+ * values fall back to the defaults.
  */
 export const migrateAppState = (
   persisted: unknown,
@@ -30,10 +32,13 @@ export const migrateAppState = (
 ): AppState => {
   const state = (persisted ?? {}) as Partial<Record<keyof AppState, unknown>>;
 
-  let theme = themes.includes(state.theme as Themes)
-    ? (state.theme as Themes)
-    : DEFAULT_THEME;
-  if (version < 1 && theme === "pastel") {
+  const stored = typeof state.theme === "string" ? state.theme : "";
+  let theme: Themes = themes.includes(stored as Themes)
+    ? (stored as Themes)
+    : Object.prototype.hasOwnProperty.call(retiredThemes, stored)
+      ? retiredThemes[stored]
+      : DEFAULT_THEME;
+  if (version < 1 && stored === "pastel") {
     theme = DEFAULT_THEME;
   }
 
@@ -47,7 +52,7 @@ export const migrateAppState = (
 const store = createStore(
   persist<AppState>(() => initialState, {
     name: "appdata",
-    version: 3,
+    version: 4,
     migrate: migrateAppState,
   })
 );
