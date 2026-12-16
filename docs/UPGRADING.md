@@ -6,6 +6,21 @@ sections stay as they were written.
 
 ---
 
+## Upgrading to 4.0
+
+Nothing breaks. 4.0 adds two features and changes no setting, route or stored
+data, so you can upgrade in place, and roll back to 3.16 the same way.
+
+- **Access keys** can be renamed, given or cleared of an expiry, and allowed or
+  denied bucket creation, from the key's details.
+- **Operations**, a new page under Cluster, shows workers and block errors and
+  runs repairs, scrub, metadata snapshots and worker tuning.
+
+One change to the read-only role: viewers may now call four Garage reads that
+take `POST` (`ListWorkers`, `GetWorkerInfo`, `GetWorkerVariable` and
+`GetBlockInfo`) so they can see the Operations page. Every action on that page
+is still denied to them. See [`authentication.md`](authentication.md).
+
 ## Upgrading to the persistent user store
 
 This release moves user accounts out of environment variables and into a SQLite
