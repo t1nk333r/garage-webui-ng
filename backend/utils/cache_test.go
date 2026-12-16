@@ -62,3 +62,19 @@ func TestCacheConcurrentSetAndGet(t *testing.T) {
 
 	wg.Wait()
 }
+
+func TestCacheDeleteIsExact(t *testing.T) {
+	InitCacheManager()
+
+	Cache.Set("key:c:foo", "a", time.Minute)
+	Cache.Set("key:c:foobar", "b", time.Minute)
+
+	Cache.Delete("key:c:foo")
+
+	if got := Cache.Get("key:c:foo"); got != nil {
+		t.Errorf("Cache.Get(key:c:foo) = %v, want nil after Delete", got)
+	}
+	if got := Cache.Get("key:c:foobar"); got != "b" {
+		t.Errorf("Cache.Get(key:c:foobar) = %v, want %q (Delete must not match by prefix)", got, "b")
+	}
+}

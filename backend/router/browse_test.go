@@ -27,8 +27,10 @@ import (
 	"github.com/d7eeem/garage-webui-ng/utils"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	awshttp "github.com/aws/aws-sdk-go-v2/aws/transport/http"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/aws/smithy-go"
+	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
 // TestPathValueDecodesWildcard confirms the load-bearing assumption behind
@@ -911,8 +913,9 @@ type fixtureRequest struct {
 // newS3Fixture starts a fake admin server and a fake S3 server, points the
 // real handlers at both via t.Setenv, and registers cleanup. bucket must be
 // unique to this test: getBucketCredentials caches per-bucket credentials for
-// ~1h with no invalidation (backend/router/browse.go), so a shared bucket
-// name would let one test's credentials leak into another's and make results
+// ~1h (backend/router/browse.go), and only a 403, a NoSuchBucket answer or a
+// key/alias change through the proxy drops them, so a shared bucket name
+// would let one test's credentials leak into another's and make results
 // order-dependent.
 func newS3Fixture(t *testing.T, bucket string) *s3Fixture {
 	t.Helper()
@@ -2644,6 +2647,163 @@ func TestShareObject(t *testing.T) {
 		}
 		if !strings.Contains(rec.Body.String(), "sharing is not enabled") {
 			t.Errorf("body = %q, want it to mention sharing is not enabled", rec.Body.String())
+		}
+	})
+}
+
+func TestBucketCredCacheKey(t *testing.T) {
+	// admin_clusters.go and ProxyHandler drop a whole cluster's cached
+	// credentials with this prefix, so the key format is a contract.
+	got := bucketCredCacheKey("c1", "b")
+	if !strings.HasPrefix(got, "key:c1:") {
+		t.Errorf("bucketCredCacheKey(c1, b) = %q, want prefix %q", got, "key:c1:")
+	}
+	if bucketCredCacheKey("c1", "foo") == bucketCredCacheKey("c1", "foobar") {
+		t.Error("two buckets share a cache key")
+	}
+}
+
+func TestRefusedCredentials(t *testing.T) {
+	respErr := func(status int) error {
+		return &awshttp.ResponseError{
+			ResponseError: &smithyhttp.ResponseError{
+				Response: &smithyhttp.Response{Response: &http.Response{StatusCode: status}},
+				Err:      errors.New("boom"),
+			},
+		}
+	}
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"nil", nil, false},
+		{"403 response error", respErr(http.StatusForbidden), true},
+		{"wrapped 403", fmt.Errorf("operation error S3: HeadObject: %w", respErr(http.StatusForbidden)), true},
+		{"404 response error", respErr(http.StatusNotFound), false},
+		{"500 response error", respErr(http.StatusInternalServerError), false},
+		{"NoSuchBucket", &smithy.GenericAPIError{Code: "NoSuchBucket"}, true},
+		{"NoSuchKey", &smithy.GenericAPIError{Code: "NoSuchKey"}, false},
+		{"plain error", errors.New("connection refused"), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := refusedCredentials(tt.err); got != tt.want {
+				t.Errorf("refusedCredentials() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// countKeyInfo is how many times the fake admin API was asked for a key's
+// secret, which is how many times getBucketCredentials missed its cache.
+func countKeyInfo(f *s3Fixture) int {
+	n := 0
+	for _, p := range f.AdminPaths() {
+		if strings.HasPrefix(p, "/v2/GetKeyInfo") {
+			n++
+		}
+	}
+	return n
+}
+
+func TestEvictRefusedBucketCredentials(t *testing.T) {
+	view := func(f *s3Fixture, key string) int {
+		rec := httptest.NewRecorder()
+		(&Browse{}).GetOneObject(rec, newGetOneObjectRequest(f.bucket, key, url.Values{"view": {"1"}}))
+		return rec.Code
+	}
+
+	t.Run("a 403 from S3 drops the cached credentials", func(t *testing.T) {
+		f := newS3Fixture(t, "evict-403-bucket")
+		f.PutTestObject("doc.txt", "hello", "text/plain")
+
+		if code := view(f, "doc.txt"); code != http.StatusOK {
+			t.Fatalf("first request status = %d, want 200", code)
+		}
+		afterFirst := countKeyInfo(f)
+		if afterFirst != 1 {
+			t.Fatalf("GetKeyInfo calls after the first request = %d, want 1", afterFirst)
+		}
+
+		f.onGetObject = func(w http.ResponseWriter, r *http.Request, key string) bool {
+			w.Header().Set("Content-Type", "application/xml")
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = io.WriteString(w, `<?xml version="1.0" encoding="UTF-8"?><Error><Code>AccessDenied</Code><Message>Forbidden: Invalid access key</Message></Error>`)
+			return true
+		}
+		if code := view(f, "doc.txt"); code >= 200 && code < 300 {
+			t.Fatalf("request answered 403 by S3 got status %d, want a failure", code)
+		}
+		if got := countKeyInfo(f); got != afterFirst {
+			t.Fatalf("GetKeyInfo calls = %d, want %d (the refused request itself must not refetch)", got, afterFirst)
+		}
+
+		f.onGetObject = nil
+		if code := view(f, "doc.txt"); code != http.StatusOK {
+			t.Fatalf("recovery request status = %d, want 200", code)
+		}
+		if got := countKeyInfo(f); got != afterFirst+1 {
+			t.Errorf("GetKeyInfo calls = %d, want %d: the refused credentials were not dropped and refetched", got, afterFirst+1)
+		}
+	})
+
+	// A HEAD answer has no body, so no error code: only the status can say the
+	// credentials were refused.
+	t.Run("a bodiless 403 on HeadObject drops the cached credentials", func(t *testing.T) {
+		f := newS3Fixture(t, "evict-head-403-bucket")
+		f.PutTestObject("doc.txt", "hello", "text/plain")
+
+		meta := func() int {
+			rec := httptest.NewRecorder()
+			(&Browse{}).GetOneObject(rec, newGetOneObjectRequest(f.bucket, "doc.txt", nil))
+			return rec.Code
+		}
+		if code := meta(); code != http.StatusOK {
+			t.Fatalf("first request status = %d, want 200", code)
+		}
+		f.onHeadObject = func(w http.ResponseWriter, r *http.Request, key string) bool {
+			w.WriteHeader(http.StatusForbidden)
+			return true
+		}
+		if code := meta(); code >= 200 && code < 300 {
+			t.Fatalf("request answered 403 by S3 got status %d, want a failure", code)
+		}
+		f.onHeadObject = nil
+		if code := meta(); code != http.StatusOK {
+			t.Fatalf("recovery request status = %d, want 200", code)
+		}
+		if got := countKeyInfo(f); got != 2 {
+			t.Errorf("GetKeyInfo calls = %d, want 2: a bodiless 403 did not drop the credentials", got)
+		}
+	})
+
+	t.Run("successful requests keep the cached credentials", func(t *testing.T) {
+		f := newS3Fixture(t, "evict-success-bucket")
+		f.PutTestObject("doc.txt", "hello", "text/plain")
+
+		for i := 0; i < 2; i++ {
+			if code := view(f, "doc.txt"); code != http.StatusOK {
+				t.Fatalf("request %d status = %d, want 200", i+1, code)
+			}
+		}
+		if got := countKeyInfo(f); got != 1 {
+			t.Errorf("GetKeyInfo calls = %d, want 1", got)
+		}
+	})
+
+	t.Run("a missing object does not drop the cached credentials", func(t *testing.T) {
+		f := newS3Fixture(t, "evict-nosuchkey-bucket")
+		f.PutTestObject("doc.txt", "hello", "text/plain")
+
+		if code := view(f, "nope.txt"); code != http.StatusNotFound {
+			t.Fatalf("missing object status = %d, want 404", code)
+		}
+		if code := view(f, "doc.txt"); code != http.StatusOK {
+			t.Fatalf("next request status = %d, want 200", code)
+		}
+		if got := countKeyInfo(f); got != 1 {
+			t.Errorf("GetKeyInfo calls = %d, want 1 (NoSuchKey says nothing about the key)", got)
 		}
 	})
 }
