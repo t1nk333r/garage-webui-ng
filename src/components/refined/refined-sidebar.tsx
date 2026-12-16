@@ -1,4 +1,4 @@
-import garageLogo from "@/assets/garage-logo.svg";
+import webuiLogo from "@/assets/webui-logo.svg";
 import { useAuth } from "@/hooks/useAuth";
 import { useConfig } from "@/hooks/useConfig";
 import { PROJECT_URL } from "@/lib/consts";
@@ -31,7 +31,7 @@ const RefinedSidebar = () => {
         to="/"
         className="mx-2 mt-2 flex h-12 shrink-0 items-center gap-2.5 rounded-btn px-3 transition-colors hover:bg-base-content/5"
       >
-        <img src={garageLogo} alt="" className="h-6 w-auto" />
+        <img src={webuiLogo} alt="" className="h-6 w-auto" />
         <span className="text-[0.9375rem] font-semibold tracking-[-0.01em]">
           Garage
           <span className="rf-muted ml-1.5 font-medium">WebUI-NG</span>

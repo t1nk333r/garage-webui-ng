@@ -145,7 +145,12 @@ out here, so an agent working nearby doesn't fly blind:
   system table. `<meta name="theme-color">` is rewritten by `ThemeProvider`
   (`src/lib/theme-color.ts`) to the color behind the top bar on a phone:
   base-100 in refined, base-200 in original. There is no service worker on
-  purpose; every page is live data.
+  purpose; every page is live data. The logo (a garage door, since 4.4) is
+  `src/assets/webui-logo.svg`; every favicon and app icon in `public/` is
+  generated from the SVGs in `docs/logo/` by `docs/logo/generate-icons.sh`,
+  so change those and rerun it rather than editing a PNG. Garage's own logo
+  (`garage-logo.svg`) stays only where it stands for Garage itself, the hub
+  of the replication diagram.
 - **Operations page.** `src/pages/operations/` drives Garage's node-level
   Admin API endpoints, which take `node` ("*" or a node ID) and answer per node
   as `{success: {node: ...}, error: {node: msg}}`. A 200 can still carry
