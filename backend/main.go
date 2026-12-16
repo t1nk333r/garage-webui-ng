@@ -75,7 +75,6 @@ func main() {
 
 	// Initialize app
 	utils.InitCacheManager()
-	sessionMgr := utils.InitSessionManager()
 
 	// Package router cannot import package main, so the version it reports
 	// through GET /config and GET /update-check is pushed in here.
@@ -130,6 +129,11 @@ func main() {
 	defer st.Close()
 	store.SetDefault(st)
 	log.Printf("User database: %s", dbPath)
+
+	// Sessions live in that database, so the store has to exist first. They
+	// survive a restart; the only sign-out is the one the release that adds
+	// this causes, because in-memory sessions are not carried over.
+	sessionMgr := utils.InitSessionManager(st.Sessions())
 
 	// One-time migration off the legacy environment variables. After this the
 	// database is authoritative and AUTH_USER_PASS is ignored forever.

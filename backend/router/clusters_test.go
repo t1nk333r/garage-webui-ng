@@ -177,7 +177,7 @@ func TestDownloadTokenIsBoundToItsCluster(t *testing.T) {
 // handler runs, and a known one reaches the middleware chain with the prefix
 // gone (here, the session check, since the request has no session).
 func TestRouterClusterPrefix(t *testing.T) {
-	sessMgr := utils.InitSessionManager()
+	sessMgr := utils.InitSessionManager(nil)
 	addTestCluster(t, "other", "http://127.0.0.1:1", "http://127.0.0.1:1", "tok")
 	api := sessMgr.LoadAndSave(HandleApiRouter())
 

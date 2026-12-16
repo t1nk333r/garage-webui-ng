@@ -251,7 +251,7 @@ func TestLoginLimiterIsolatesUsernamesAtSameAddress(t *testing.T) {
 		t.Fatalf("CreateUser(bob): %v", err)
 	}
 
-	sessMgr := utils.InitSessionManager()
+	sessMgr := utils.InitSessionManager(nil)
 	handler := sessMgr.LoadAndSave(http.HandlerFunc((&Auth{}).Login))
 
 	const sameAddr = "198.51.100.77:1"
@@ -298,7 +298,7 @@ func TestLoginAndPasswordChangeBucketsAreIndependent(t *testing.T) {
 		t.Fatalf("CreateUser: %v", err)
 	}
 
-	sessMgr := utils.InitSessionManager()
+	sessMgr := utils.InitSessionManager(nil)
 	loginHandler := sessMgr.LoadAndSave(http.HandlerFunc((&Auth{}).Login))
 
 	const addr = "198.51.100.88:1"
@@ -349,7 +349,7 @@ type statusResponse struct {
 
 func getStatus(t *testing.T) statusResponse {
 	t.Helper()
-	sessMgr := utils.InitSessionManager() // also sets the package-global utils.Session
+	sessMgr := utils.InitSessionManager(nil) // also sets the package-global utils.Session
 	handler := sessMgr.LoadAndSave(http.HandlerFunc((&Auth{}).GetStatus))
 
 	req := httptest.NewRequest(http.MethodGet, "/auth/status", nil)
@@ -440,7 +440,7 @@ func TestLoginAgainstStore(t *testing.T) {
 		t.Fatalf("SetDisabled(carol): %v", err)
 	}
 
-	sessMgr := utils.InitSessionManager() // also sets the package-global utils.Session
+	sessMgr := utils.InitSessionManager(nil) // also sets the package-global utils.Session
 	handler := sessMgr.LoadAndSave(http.HandlerFunc((&Auth{}).Login))
 
 	tests := []struct {
@@ -526,7 +526,7 @@ func TestLoginStampsLastLogin(t *testing.T) {
 		t.Fatalf("last_login = %v before any login, want nil", alice.LastLogin)
 	}
 
-	sessMgr := utils.InitSessionManager()
+	sessMgr := utils.InitSessionManager(nil)
 	handler := sessMgr.LoadAndSave(http.HandlerFunc((&Auth{}).Login))
 
 	login := func(remoteAddr, password string) int {
@@ -574,7 +574,7 @@ func TestLoginStampsLastLogin(t *testing.T) {
 func changePassword(t *testing.T, sessionUser, remoteAddr string, body map[string]string) *httptest.ResponseRecorder {
 	t.Helper()
 
-	sessMgr := utils.InitSessionManager() // also sets the package-global utils.Session
+	sessMgr := utils.InitSessionManager(nil) // also sets the package-global utils.Session
 
 	rec := httptest.NewRecorder()
 	handler := sessMgr.LoadAndSave(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -816,7 +816,7 @@ func TestChangePasswordWithoutStore(t *testing.T) {
 func TestLoginWithoutStore(t *testing.T) {
 	store.SetDefault(nil)
 
-	sessMgr := utils.InitSessionManager()
+	sessMgr := utils.InitSessionManager(nil)
 	handler := sessMgr.LoadAndSave(http.HandlerFunc((&Auth{}).Login))
 
 	reqBody, err := json.Marshal(map[string]string{"username": "alice", "password": "whatever-password"})
@@ -841,7 +841,7 @@ func TestLoginWithoutStore(t *testing.T) {
 // path as any other malformed body — it must not authenticate, and it must
 // not succeed.
 func TestLoginRejectsOversizedBody(t *testing.T) {
-	sessMgr := utils.InitSessionManager()
+	sessMgr := utils.InitSessionManager(nil)
 	handler := sessMgr.LoadAndSave(http.HandlerFunc((&Auth{}).Login))
 
 	oversized := `{"username":"alice","password":"` + strings.Repeat("x", 2<<20) + `"}`

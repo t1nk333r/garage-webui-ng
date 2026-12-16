@@ -352,7 +352,7 @@ func TestCorsViewerBoundary(t *testing.T) {
 
 	serve := func(sess *adminSession, method string, body any, csrf *http.Cookie) *httptest.ResponseRecorder {
 		t.Helper()
-		sessMgr := utils.InitSessionManager()
+		sessMgr := utils.InitSessionManager(nil)
 		api := HandleApiRouter()
 		handler := sessMgr.LoadAndSave(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if sess != nil {
@@ -380,7 +380,7 @@ func TestCorsViewerBoundary(t *testing.T) {
 
 	var csrf *http.Cookie
 	primer := httptest.NewRecorder()
-	utils.InitSessionManager().LoadAndSave(HandleApiRouter()).ServeHTTP(primer, httptest.NewRequest(http.MethodGet, "/auth/status", nil))
+	utils.InitSessionManager(nil).LoadAndSave(HandleApiRouter()).ServeHTTP(primer, httptest.NewRequest(http.MethodGet, "/auth/status", nil))
 	for _, c := range primer.Result().Cookies() {
 		if c.Name == middleware.CSRFCookieName {
 			csrf = c

@@ -40,7 +40,7 @@ type adminSession struct {
 // middleware boundary is covered end-to-end by
 // TestAdminUsersAuthorizationEndToEnd and by TestIsViewerAllowed.
 func adminUsersHandler(sess *adminSession) http.Handler {
-	sessMgr := utils.InitSessionManager() // also sets the package-global utils.Session
+	sessMgr := utils.InitSessionManager(nil) // also sets the package-global utils.Session
 
 	au := &AdminUsers{}
 	mux := http.NewServeMux()
@@ -208,7 +208,7 @@ func TestAdminUsersAuthorizationEndToEnd(t *testing.T) {
 	// session between LoadAndSave and the router, so AuthMiddleware sees it.
 	serve := func(sess *adminSession, method, target string, body any, csrf *http.Cookie) *httptest.ResponseRecorder {
 		t.Helper()
-		sessMgr := utils.InitSessionManager()
+		sessMgr := utils.InitSessionManager(nil)
 		api := HandleApiRouter()
 		handler := sessMgr.LoadAndSave(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if sess != nil {

@@ -49,8 +49,19 @@ func envHours(key string, defaultHours int) time.Duration {
 	return time.Duration(n) * time.Hour
 }
 
-func InitSessionManager() *scs.SessionManager {
+// InitSessionManager builds the session manager. A non-nil store keeps
+// sessions there (main passes the user database's, store.SessionStore, which
+// this package cannot import); nil keeps scs's in-memory store, which is what
+// tests and tools without a database use.
+func InitSessionManager(sessions scs.Store) *scs.SessionManager {
 	sessMgr := scs.New()
+	if sessions != nil {
+		sessMgr.Store = sessions
+		// Hash the token before it reaches the store, so a copy of the
+		// database (a backup) holds nothing that can be replayed as a cookie.
+		// Do not turn this off.
+		sessMgr.HashTokenInStore = true
+	}
 	sessMgr.Lifetime = envHours("SESSION_LIFETIME_HOURS", defaultSessionLifetimeHours)
 
 	// Absolute cap stays at Lifetime; IdleTimeout logs out sessions that have
