@@ -11,6 +11,7 @@ import ShareDialog from "./share-dialog";
 import BulkActions from "./bulk-actions";
 import MediaViewer from "./media-viewer";
 import SearchResults from "./search-results";
+import DropZone from "./drop-zone";
 import Input from "@/components/ui/input";
 import Button from "@/components/ui/button";
 import { useDebounce } from "@/hooks/useDebounce";
@@ -152,24 +153,26 @@ const BrowseTab = () => {
           />
         )}
 
-        {isSearching ? (
-          <SearchResults
-            bucket={browseName}
-            prefix={prefix}
-            query={debouncedSearch}
-            onNavigate={(p) => {
-              clearSearch();
-              gotoPrefix(p);
-            }}
-          />
-        ) : (
-          <ObjectList
-            prefix={prefix}
-            onPrefixChange={gotoPrefix}
-            selected={selected}
-            setSelected={setSelected}
-          />
-        )}
+        <DropZone prefix={prefix}>
+          {isSearching ? (
+            <SearchResults
+              bucket={browseName}
+              prefix={prefix}
+              query={debouncedSearch}
+              onNavigate={(p) => {
+                clearSearch();
+                gotoPrefix(p);
+              }}
+            />
+          ) : (
+            <ObjectList
+              prefix={prefix}
+              onPrefixChange={gotoPrefix}
+              selected={selected}
+              setSelected={setSelected}
+            />
+          )}
+        </DropZone>
 
         <ShareDialog />
         <MediaViewer />
