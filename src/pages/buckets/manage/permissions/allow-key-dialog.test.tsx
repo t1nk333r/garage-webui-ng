@@ -21,6 +21,7 @@ vi.mock("../context", () => ({
     bucket: { id: "b1", keys: [] },
     refetch: vi.fn(),
     bucketName: "b1",
+    browseName: "b1",
   }),
 }));
 

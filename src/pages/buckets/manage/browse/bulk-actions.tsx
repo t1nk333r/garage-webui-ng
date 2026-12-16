@@ -13,14 +13,14 @@ import { BulkDeleteResult } from "./types";
 import { useAuth } from "@/hooks/useAuth";
 
 type Props = {
-  bucketName: string;
+  browseName: string;
   selected: Set<string>;
   setSelected: Dispatch<SetStateAction<Set<string>>>;
 };
 
 const PREVIEW_COUNT = 5;
 
-const BulkActions = ({ bucketName, selected, setSelected }: Props) => {
+const BulkActions = ({ browseName, selected, setSelected }: Props) => {
   const { canWrite } = useAuth();
   const { isOpen, onOpen, onClose } = useDisclosure();
   const queryClient = useQueryClient();
@@ -28,7 +28,7 @@ const BulkActions = ({ bucketName, selected, setSelected }: Props) => {
 
   const selectedKeys = Array.from(selected);
 
-  const bulkDelete = useBulkDelete(bucketName, {
+  const bulkDelete = useBulkDelete(browseName, {
     onSuccess: (data, keys) => {
       // Belt-and-suspenders: the backend always returns a real array (fixed
       // after a null-vs-[] regression was caught in live testing), but
@@ -46,7 +46,7 @@ const BulkActions = ({ bucketName, selected, setSelected }: Props) => {
         return next;
       });
 
-      queryClient.invalidateQueries({ queryKey: ["browse", bucketName] });
+      queryClient.invalidateQueries({ queryKey: ["browse", browseName] });
 
       if (errors.length === 0) {
         toast.success(
@@ -80,11 +80,11 @@ const BulkActions = ({ bucketName, selected, setSelected }: Props) => {
   // memory before saving it would be a tab-killer on a large selection. The
   // two-step token dance keeps memory use constant and preserves a native,
   // resumable browser download.
-  const downloadToken = useDownloadToken(bucketName, {
+  const downloadToken = useDownloadToken(browseName, {
     onSuccess: (data) => {
       window.location.href = apiPath(
         "/browse/" +
-          encodeURIComponent(bucketName) +
+          encodeURIComponent(browseName) +
           "/archive?token=" +
           encodeURIComponent(data.token)
       );

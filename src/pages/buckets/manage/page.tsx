@@ -9,6 +9,7 @@ import {
   Copy,
   FolderSearch,
   Globe,
+  Info,
   LockKeyhole,
 } from "lucide-react";
 import OverviewTab from "./overview/overview-tab";
@@ -92,18 +93,24 @@ const ManageBucketPage = () => {
         <div className="container">
           {!hasAlias && (
             <Alert
-              status="warning"
-              icon={<CircleXIcon />}
+              status="info"
+              icon={<Info />}
               className="mb-4 items-start text-sm"
             >
               <span>
-                This bucket has no global alias, so its objects cannot be
-                browsed. Add an alias in the Overview tab.
+                This bucket has no global alias. You can browse it, but it
+                can&apos;t be served as a website or have directory listings
+                until you add one.
               </span>
             </Alert>
           )}
           <BucketContext.Provider
-            value={{ bucket: data, refetch, bucketName: name || "" }}
+            value={{
+              bucket: data,
+              refetch,
+              bucketName: name || "",
+              browseName: name || data.id,
+            }}
           >
             <TabView
               tabs={tabs}

@@ -12,17 +12,25 @@ const mockBrowse = vi.hoisted(() => ({
   error: null as Error | null,
   isLoading: false,
   hasNextPage: false,
+  // What the page hands the list as the bucket: global alias (or ""), and the
+  // name data-plane routes take (global alias, or the id).
+  bucketName: "test-bucket",
+  browseName: "test-bucket",
+  browsedBuckets: [] as string[],
 }));
 
 vi.mock("./hooks", () => ({
-  useBrowseObjects: () => ({
-    data: mockBrowse.data,
-    error: mockBrowse.error,
-    isLoading: mockBrowse.isLoading,
-    fetchNextPage: vi.fn(),
-    hasNextPage: mockBrowse.hasNextPage,
-    isFetchingNextPage: false,
-  }),
+  useBrowseObjects: (bucket: string) => {
+    mockBrowse.browsedBuckets.push(bucket);
+    return {
+      data: mockBrowse.data,
+      error: mockBrowse.error,
+      isLoading: mockBrowse.isLoading,
+      fetchNextPage: vi.fn(),
+      hasNextPage: mockBrowse.hasNextPage,
+      isFetchingNextPage: false,
+    };
+  },
   // object-actions.tsx also imports from "./hooks" (same module id) — it must
   // be mocked here too or the mock factory below is incomplete.
   useDeleteObject: () => ({ mutate: vi.fn() }),
@@ -39,7 +47,8 @@ vi.mock("@/hooks/useConfig", () => ({
 vi.mock("../context", () => ({
   useBucketContext: () => ({
     bucket: { websiteAccess: false },
-    bucketName: "test-bucket",
+    bucketName: mockBrowse.bucketName,
+    browseName: mockBrowse.browseName,
     refetch: vi.fn(),
   }),
 }));
@@ -139,6 +148,18 @@ describe("ObjectList", () => {
     mockBrowse.error = null;
     mockBrowse.isLoading = false;
     mockBrowse.hasNextPage = false;
+    mockBrowse.bucketName = "test-bucket";
+    mockBrowse.browseName = "test-bucket";
+    mockBrowse.browsedBuckets = [];
+  });
+
+  it("lists a bucket with no global alias by its browse name, not its (empty) alias", () => {
+    mockBrowse.bucketName = "";
+    mockBrowse.browseName = "ab".repeat(32);
+    mockBrowse.data = oneObjectPage();
+    renderList();
+
+    expect(new Set(mockBrowse.browsedBuckets)).toEqual(new Set(["ab".repeat(32)]));
   });
 
   it("declares as many header columns as a data row renders", () => {

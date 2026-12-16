@@ -58,7 +58,7 @@ const listingTheme = (name: string): DirectoryListingTheme | null => {
  */
 const DirectoryListingSection = ({ status, websiteAccess }: Props) => {
   const { canWrite } = useAuth();
-  const { bucketName } = useBucketContext();
+  const { bucketName, browseName } = useBucketContext();
   const queryClient = useQueryClient();
   const appTheme = useStore(appStore, (s) => s.theme);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -67,8 +67,8 @@ const DirectoryListingSection = ({ status, websiteAccess }: Props) => {
   // see them come and go.
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["listing", bucketName] });
-    queryClient.invalidateQueries({ queryKey: ["object-exists", bucketName] });
-    queryClient.invalidateQueries({ queryKey: ["browse", bucketName] });
+    queryClient.invalidateQueries({ queryKey: ["object-exists", browseName] });
+    queryClient.invalidateQueries({ queryKey: ["browse", browseName] });
   };
   const onError = (err: Error) => {
     handleError(err);

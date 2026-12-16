@@ -34,7 +34,11 @@ const themeOf = (name: string): DirectoryListingTheme => ({
 });
 
 vi.mock("../context", () => ({
-  useBucketContext: () => ({ bucketName: "my-bucket", bucket: { id: "b1" } }),
+  useBucketContext: () => ({
+    bucketName: "my-bucket",
+    browseName: "my-bucket",
+    bucket: { id: "b1" },
+  }),
 }));
 
 vi.mock("@/hooks/useAuth", () => ({

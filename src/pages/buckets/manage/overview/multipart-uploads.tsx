@@ -6,9 +6,9 @@ import { useAbortMultipart } from "../hooks";
 import { useBucketContext } from "../context";
 
 const MultipartUploadsSection = () => {
-  const { bucket: data, bucketName, refetch } = useBucketContext();
+  const { bucket: data, browseName, refetch } = useBucketContext();
 
-  const abortMutation = useAbortMultipart(bucketName, {
+  const abortMutation = useAbortMultipart(browseName, {
     onSuccess: () => {
       toast.success("Unfinished multipart uploads aborted");
       refetch();
