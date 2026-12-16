@@ -51,6 +51,8 @@ Point it at a running Garage node to manage cluster health, buckets, objects, ac
 | [![Object browser](docs/screenshots/browse-dark.png)](docs/screenshots/browse-dark.png) | [![Share dialog](docs/screenshots/share-export.png)](docs/screenshots/share-export.png) |
 | **Access keys** | **Cluster** |
 | [![Access keys](docs/screenshots/keys-dark.png)](docs/screenshots/keys-dark.png) | [![Cluster](docs/screenshots/cluster-dark.png)](docs/screenshots/cluster-dark.png) |
+| **Access key details** | **Operations** |
+| [![Access key details](docs/screenshots/key-details-dark.png)](docs/screenshots/key-details-dark.png) | [![Operations](docs/screenshots/operations-dark.png)](docs/screenshots/operations-dark.png) |
 
 **Generated directory listing**
 

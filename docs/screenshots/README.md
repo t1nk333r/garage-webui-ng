@@ -1,6 +1,6 @@
 # Screenshots
 
-These are the images in the project README. They were captured at a 1440x900
+These are the images in the project README, taken from v4.4.0. They were captured at a 1440x900
 viewport with a device scale factor of 2, which gives 2880x1800 PNGs, in the
 default Refined design and Dark Pastel theme. `dashboard-light.png` and
 `browse-light.png` use the Pastel theme. `dashboard-activity-dark.png` is the
