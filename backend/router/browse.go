@@ -1315,6 +1315,13 @@ const (
 // ProxyHandler evicts by still covers both.
 const ownerCacheSuffix = "#owner"
 
+// noUsableKeyError is resolveBucket's answer when the bucket has no key with
+// what the caller needs. It is the user's to fix in the Permissions tab, unlike
+// an admin API failure, so handlers can tell the two apart.
+type noUsableKeyError struct{ msg string }
+
+func (e *noUsableKeyError) Error() string { return e.msg }
+
 // resolveCacheKey is where resolveBucket caches a resolution for need.
 func resolveCacheKey(clusterID, segment string, need keyNeed) string {
 	key := bucketCredCacheKey(clusterID, segment)
@@ -1401,17 +1408,17 @@ func resolveBucket(cluster *utils.Cluster, segment string, need keyNeed) (bucket
 			hint = "; a bucket without a global alias also needs that key to have a local alias for it"
 		}
 		if need == needOwner {
-			return bucketTarget{}, fmt.Errorf(
+			return bucketTarget{}, &noUsableKeyError{fmt.Sprintf(
 				"no access key with Owner permission is assigned to bucket %q; "+
 					"give a key Owner permission in the Permissions tab to manage lifecycle rules and CORS%s",
 				segment, hint,
-			)
+			)}
 		}
-		return bucketTarget{}, fmt.Errorf(
+		return bucketTarget{}, &noUsableKeyError{fmt.Sprintf(
 			"no access key with read and write permission is assigned to bucket %q; "+
 				"grant a key read and write access to this bucket in the Permissions tab%s",
 			segment, hint,
-		)
+		)}
 	}
 
 	target := bucketTarget{

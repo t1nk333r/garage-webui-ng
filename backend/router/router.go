@@ -97,6 +97,13 @@ func HandleApiRouter() http.Handler {
 	router.HandleFunc("PUT /listing/{bucket}", listing.Enable)
 	router.HandleFunc("DELETE /listing/{bucket}", listing.Disable)
 
+	// Lifecycle rules (lifecycle.go). Garage answers them only to an owner key.
+	// GET only reads, so a viewer may call it; PUT replaces the rules, so
+	// isViewerAllowed refuses it to a viewer.
+	lifecycle := &Lifecycle{}
+	router.HandleFunc("GET /lifecycle/{bucket}", lifecycle.Get)
+	router.HandleFunc("PUT /lifecycle/{bucket}", lifecycle.Put)
+
 	metrics := &Metrics{}
 	router.HandleFunc("GET /metrics", metrics.Get)
 

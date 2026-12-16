@@ -892,6 +892,14 @@ type s3Fixture struct {
 	keys          []fixtureKey
 	keysSet       bool
 
+	// The lifecycle configuration the fake S3 holds, as the raw XML the last PUT
+	// sent (lifecycleSet is false until one arrives, and again after a DELETE).
+	lifecycleXML string
+	lifecycleSet bool
+	// onLifecyclePut lets a test answer a lifecycle PUT itself, e.g. with the
+	// error Garage gives for a rule it dislikes.
+	onLifecyclePut func(w http.ResponseWriter, r *http.Request) bool
+
 	adminMu    sync.Mutex
 	adminPaths []string
 	adminURIs  []string
@@ -1243,6 +1251,10 @@ func (f *s3Fixture) handle(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 
 	switch {
+	// The bucket configuration endpoints: GET/PUT/DELETE /{bucket}?lifecycle.
+	case key == "" && q.Has("lifecycle"):
+		f.handleLifecycle(w, r)
+
 	// ListObjectsV2's fixed opPath is "/?list-type=2" (serializers.go:6190).
 	case r.Method == http.MethodGet && key == "" && q.Get("list-type") == "2":
 		if f.onListObjectsV2 != nil && f.onListObjectsV2(w, r) {
@@ -1283,6 +1295,61 @@ func (f *s3Fixture) handle(w http.ResponseWriter, r *http.Request) {
 	default:
 		w.WriteHeader(http.StatusNotFound)
 	}
+}
+
+// handleLifecycle keeps one lifecycle configuration: the XML a PUT sent comes
+// back verbatim on GET, which is what lets a test see both the wire format the
+// SDK produced and the SDK's own parse of it. With none stored, GET answers the
+// way Garage does.
+func (f *s3Fixture) handleLifecycle(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodPut:
+		if f.onLifecyclePut != nil && f.onLifecyclePut(w, r) {
+			return
+		}
+		body, _ := io.ReadAll(r.Body)
+		f.mu.Lock()
+		f.lifecycleXML, f.lifecycleSet = string(body), true
+		f.mu.Unlock()
+		w.WriteHeader(http.StatusOK)
+	case http.MethodDelete:
+		f.mu.Lock()
+		f.lifecycleXML, f.lifecycleSet = "", false
+		f.mu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	case http.MethodGet:
+		f.mu.Lock()
+		body, set := f.lifecycleXML, f.lifecycleSet
+		f.mu.Unlock()
+		if !set {
+			f.writeS3Error(w, http.StatusNotFound, "NoSuchLifecycleConfiguration", "The lifecycle configuration does not exist", "")
+			return
+		}
+		w.Header().Set("Content-Type", "application/xml")
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, body)
+	default:
+		w.WriteHeader(http.StatusMethodNotAllowed)
+	}
+}
+
+// LifecycleXML is the configuration the fake S3 holds ("" when none).
+func (f *s3Fixture) LifecycleXML() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.lifecycleXML
+}
+
+// LifecycleRequests counts the lifecycle requests of one method the fake S3
+// received.
+func (f *s3Fixture) LifecycleRequests(method string) int {
+	n := 0
+	for _, r := range f.Requests() {
+		if r.Method == method && r.Query.Has("lifecycle") {
+			n++
+		}
+	}
+	return n
 }
 
 // defaultListObjectsV2 answers GET /{bucket}/?list-type=2. Query params it
