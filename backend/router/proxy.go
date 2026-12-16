@@ -43,6 +43,7 @@ func ProxyHandler(w http.ResponseWriter, r *http.Request) {
 	method, path, clusterID := r.Method, r.URL.Path, cluster.ID
 
 	proxy := &httputil.ReverseProxy{
+		Transport: utils.Outbound,
 		Rewrite: func(r *httputil.ProxyRequest) {
 			// main.go has already stripped /api, so the path forwarded is the
 			// one AuthMiddleware judged. Stripping again here would let a

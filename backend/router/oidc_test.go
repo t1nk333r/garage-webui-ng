@@ -48,6 +48,18 @@ const (
 
 func newFakeProvider(t *testing.T) *fakeProvider {
 	t.Helper()
+	return newFakeProviderWith(t, httptest.NewServer)
+}
+
+// newFakeProviderTLS is newFakeProvider behind a certificate that only
+// utils.LoadExtraCAs can make trusted.
+func newFakeProviderTLS(t *testing.T) *fakeProvider {
+	t.Helper()
+	return newFakeProviderWith(t, httptest.NewTLSServer)
+}
+
+func newFakeProviderWith(t *testing.T, start func(http.Handler) *httptest.Server) *fakeProvider {
+	t.Helper()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatalf("rsa.GenerateKey: %v", err)
@@ -86,7 +98,7 @@ func newFakeProvider(t *testing.T) *fakeProvider {
 		}
 		_ = json.NewEncoder(w).Encode(info)
 	})
-	fp.srv = httptest.NewServer(mux)
+	fp.srv = start(mux)
 	t.Cleanup(fp.srv.Close)
 	return fp
 }

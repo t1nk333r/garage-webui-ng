@@ -40,7 +40,8 @@ func (p ProbeResult) OK() bool {
 const probeTimeout = 5 * time.Second
 
 var probeClient = &http.Client{
-	Timeout: probeTimeout,
+	Timeout:   probeTimeout,
+	Transport: Outbound,
 	// A redirect is reported as the status it is, never followed.
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }

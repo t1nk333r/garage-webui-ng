@@ -57,7 +57,8 @@ var Garage = &Cluster{ID: DefaultClusterID, Source: SourcePrimary}
 // reused. The timeout bounds a Garage node that accepts connections but never
 // responds; without it a stalled node pins a handler goroutine forever.
 var adminHTTPClient = &http.Client{
-	Timeout: 30 * time.Second,
+	Timeout:   30 * time.Second,
+	Transport: Outbound,
 }
 
 func (g *Cluster) LoadConfig() error {
