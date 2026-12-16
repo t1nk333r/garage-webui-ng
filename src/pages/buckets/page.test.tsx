@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareByFirstAlias, matchesBucketSearch } from "./page";
+import { compareByFirstAlias, matchesBucketSearch } from "./bucket-search";
 
 describe("compareByFirstAlias", () => {
   it("sorts by first alias", () => {

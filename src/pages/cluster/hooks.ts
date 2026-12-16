@@ -12,6 +12,15 @@ import {
   useQuery,
 } from "@tanstack/react-query";
 
+/** Caller options for a mutation; the hook supplies mutationFn itself. */
+type MutationOptions<TData, TVariables> = Omit<
+  UseMutationOptions<TData, Error, TVariables>,
+  "mutationFn"
+>;
+
+/** One entry per node in ConnectClusterNodes' answer. */
+type ConnectNodeResult = { success: boolean; error?: string | null };
+
 export const useNodeInfo = () => {
   return useQuery({
     queryKey: ["node-info"],
@@ -37,52 +46,66 @@ export const useClusterLayout = () => {
   });
 };
 
-export const useConnectNode = (options?: Partial<UseMutationOptions>) => {
-  return useMutation<any, Error, string>({
+export const useConnectNode = (
+  options?: MutationOptions<ConnectNodeResult, string>
+) => {
+  return useMutation<ConnectNodeResult, Error, string>({
     mutationFn: async (nodeId) => {
-      const [res] = await api.post("/v2/ConnectClusterNodes", {
-        body: [nodeId],
-      });
+      const [res] = await api.post<ConnectNodeResult[]>(
+        "/v2/ConnectClusterNodes",
+        { body: [nodeId] }
+      );
       if (!res.success) {
         throw new Error(res.error || "Unknown error");
       }
       return res;
     },
-    ...(options as any),
+    ...options,
   });
 };
 
-export const useAssignNode = (options?: Partial<UseMutationOptions>) => {
-  return useMutation<any, Error, AssignNodeBody>({
+export const useAssignNode = (
+  options?: MutationOptions<GetClusterLayoutResult, AssignNodeBody>
+) => {
+  return useMutation<GetClusterLayoutResult, Error, AssignNodeBody>({
     mutationFn: (data) =>
-      api.post("/v2/UpdateClusterLayout", {
+      api.post<GetClusterLayoutResult>("/v2/UpdateClusterLayout", {
         body: { parameters: null, roles: [data] },
       }),
-    ...(options as any),
+    ...options,
   });
 };
 
-export const useUnassignNode = (options?: Partial<UseMutationOptions>) => {
-  return useMutation<any, Error, string>({
+export const useUnassignNode = (
+  options?: MutationOptions<GetClusterLayoutResult, string>
+) => {
+  return useMutation<GetClusterLayoutResult, Error, string>({
     mutationFn: (nodeId) =>
-      api.post("/v2/UpdateClusterLayout", {
+      api.post<GetClusterLayoutResult>("/v2/UpdateClusterLayout", {
         body: { parameters: null, roles: [{ id: nodeId, remove: true }] },
       }),
-    ...(options as any),
+    ...options,
   });
 };
 
-export const useRevertChanges = (options?: Partial<UseMutationOptions>) => {
-  return useMutation<any, Error, number>({
-    mutationFn: () => api.post("/v2/RevertClusterLayout"),
-    ...(options as any),
+export const useRevertChanges = (
+  options?: MutationOptions<GetClusterLayoutResult, number>
+) => {
+  return useMutation<GetClusterLayoutResult, Error, number>({
+    mutationFn: () =>
+      api.post<GetClusterLayoutResult>("/v2/RevertClusterLayout"),
+    ...options,
   });
 };
 
-export const useApplyChanges = (options?: Partial<UseMutationOptions>) => {
+export const useApplyChanges = (
+  options?: MutationOptions<ApplyLayoutResult, number>
+) => {
   return useMutation<ApplyLayoutResult, Error, number>({
     mutationFn: (version) =>
-      api.post("/v2/ApplyClusterLayout", { body: { version } }),
-    ...(options as any),
+      api.post<ApplyLayoutResult>("/v2/ApplyClusterLayout", {
+        body: { version },
+      }),
+    ...options,
   });
 };

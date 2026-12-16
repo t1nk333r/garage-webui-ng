@@ -3,9 +3,10 @@ import clusterStore from "@/stores/cluster-store";
 import { BASE_PATH } from "./consts";
 
 type FetchOptions = Omit<RequestInit, "headers" | "body"> & {
-  params?: Record<string, any>;
+  params?: Record<string, unknown>;
   headers?: Record<string, string>;
-  body?: any;
+  /** A FormData or string goes as is; anything else is sent as JSON. */
+  body?: unknown;
 };
 
 export const API_URL = BASE_PATH + "/api";
@@ -108,7 +109,7 @@ export class APIError extends Error {
 }
 
 const api = {
-  async fetch<T = any>(url: string, options?: Partial<FetchOptions>) {
+  async fetch<T = unknown>(url: string, options?: Partial<FetchOptions>) {
     // Sent on every request, reads included: it is harmless where the server
     // does not check it, and attaching it in one place means no caller can
     // forget it on a write.
@@ -121,16 +122,22 @@ const api = {
       });
     }
 
+    const { body: rawBody, ...init } = options ?? {};
+    let body: BodyInit | null | undefined;
     if (
-      typeof options?.body === "object" &&
-      !(options.body instanceof FormData)
+      typeof rawBody === "object" &&
+      rawBody !== null &&
+      !(rawBody instanceof FormData)
     ) {
-      options.body = JSON.stringify(options.body);
+      body = JSON.stringify(rawBody);
       headers["Content-Type"] = "application/json";
+    } else {
+      body = rawBody as BodyInit | null | undefined;
     }
 
     const res = await fetch(_url, {
-      ...options,
+      ...init,
+      body,
       credentials: "include",
       headers: { ...headers, ...(options?.headers || {}) },
     });
@@ -157,28 +164,28 @@ const api = {
     return data as unknown as T;
   },
 
-  async get<T = any>(url: string, options?: Partial<FetchOptions>) {
+  async get<T = unknown>(url: string, options?: Partial<FetchOptions>) {
     return this.fetch<T>(url, {
       ...options,
       method: "GET",
     });
   },
 
-  async post<T = any>(url: string, options?: Partial<FetchOptions>) {
+  async post<T = unknown>(url: string, options?: Partial<FetchOptions>) {
     return this.fetch<T>(url, {
       ...options,
       method: "POST",
     });
   },
 
-  async put<T = any>(url: string, options?: Partial<FetchOptions>) {
+  async put<T = unknown>(url: string, options?: Partial<FetchOptions>) {
     return this.fetch<T>(url, {
       ...options,
       method: "PUT",
     });
   },
 
-  async delete<T = any>(url: string, options?: Partial<FetchOptions>) {
+  async delete<T = unknown>(url: string, options?: Partial<FetchOptions>) {
     return this.fetch<T>(url, {
       ...options,
       method: "DELETE",

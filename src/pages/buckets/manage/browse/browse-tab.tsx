@@ -54,11 +54,15 @@ const BrowseTab = () => {
     setDebouncedSearch("");
   };
 
+  // Mirrors navigation into the URL, and only navigation: setSearchParams
+  // changes identity with every URL change, so listing it (or searchParams)
+  // would make this effect re-run on its own write.
   useEffect(() => {
     const prefix = prefixHistory[curPrefix] || "";
     const newParams = new URLSearchParams(searchParams);
     newParams.set("prefix", prefix);
     setSearchParams(newParams);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [curPrefix]);
 
   // Selection is scoped to the current prefix by design: navigating clears it.

@@ -8,7 +8,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { handleError } from "@/lib/utils";
 import { apiPath } from "@/lib/api";
-import { shareDialog } from "./share-dialog";
+import { shareDialog } from "./stores";
 import { useAuth } from "@/hooks/useAuth";
 
 type Props = {

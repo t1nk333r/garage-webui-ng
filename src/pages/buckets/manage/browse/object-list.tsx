@@ -12,7 +12,8 @@ import Checkbox from "@/components/ui/checkbox";
 import { Dispatch, ReactNode, SetStateAction, useMemo, useState } from "react";
 import { useConfig } from "@/hooks/useConfig";
 import { getPublicAccess } from "@/lib/website";
-import { classifyMedia, mediaViewer } from "./media-viewer";
+import { classifyMedia } from "./media";
+import { mediaViewer } from "./stores";
 import { iconForObjectKey } from "./file-icons";
 import {
   DEFAULT_SORT,

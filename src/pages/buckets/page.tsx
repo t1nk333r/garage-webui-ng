@@ -4,22 +4,7 @@ import CreateBucketDialog from "./components/create-bucket-dialog";
 import BucketTable from "./components/bucket-table";
 import { useMemo, useState } from "react";
 import { Search } from "lucide-react";
-
-export const compareByFirstAlias = (
-  a: { aliases: string[] },
-  b: { aliases: string[] }
-) => (a.aliases[0] ?? "").localeCompare(b.aliases[0] ?? "");
-
-export const matchesBucketSearch = (
-  bucket: { id: string; aliases: string[] },
-  query: string
-) => {
-  const q = query.toLowerCase();
-  return (
-    bucket.id.toLowerCase().includes(q) ||
-    bucket.aliases.some((alias) => alias.toLowerCase().includes(q))
-  );
-};
+import { compareByFirstAlias, matchesBucketSearch } from "./bucket-search";
 
 const BucketsPage = () => {
   const { data, isLoading, error, refetch } = useBuckets();

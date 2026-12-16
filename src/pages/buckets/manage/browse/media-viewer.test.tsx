@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import MediaViewer, { classifyMedia, mediaViewer } from "./media-viewer";
+import MediaViewer from "./media-viewer";
+import { classifyMedia } from "./media";
+import { mediaViewer } from "./stores";
 
 describe("classifyMedia", () => {
   it("classifies previewable extensions", () => {

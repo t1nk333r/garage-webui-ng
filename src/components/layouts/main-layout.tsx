@@ -13,11 +13,12 @@ const MainLayout = () => {
   const auth = useAuth();
   const design = useStore(appStore, (s) => s.design);
 
+  // Close the phone sidebar on every navigation. onClose keeps its identity,
+  // and closing an already closed sidebar does not re-render.
+  const closeSidebar = sidebar.onClose;
   useEffect(() => {
-    if (sidebar.isOpen) {
-      sidebar.onClose();
-    }
-  }, [pathname]);
+    closeSidebar();
+  }, [pathname, closeSidebar]);
 
   if (auth.isLoading) {
     return null;

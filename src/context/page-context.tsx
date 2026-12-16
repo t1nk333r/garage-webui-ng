@@ -53,13 +53,14 @@ const Page = memo((props: PageProps) => {
     throw new Error("Page component must be used within a PageContextProvider");
   }
 
+  const { setValue } = context;
   useEffect(() => {
-    context.setValue(props);
+    setValue(props);
 
     return () => {
-      context.setValue(initialValues);
+      setValue(initialValues);
     };
-  }, [props, context.setValue]);
+  }, [props, setValue]);
 
   return null;
 });

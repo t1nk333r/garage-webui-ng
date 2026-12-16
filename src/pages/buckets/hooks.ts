@@ -4,7 +4,7 @@ import {
   UseMutationOptions,
   useQuery,
 } from "@tanstack/react-query";
-import { GetBucketRes } from "./types";
+import { Bucket, GetBucketRes } from "./types";
 import { CreateBucketSchema } from "./schema";
 
 export const useBuckets = () => {
@@ -15,10 +15,10 @@ export const useBuckets = () => {
 };
 
 export const useCreateBucket = (
-  options?: UseMutationOptions<any, Error, CreateBucketSchema>
+  options?: UseMutationOptions<Bucket, Error, CreateBucketSchema>
 ) => {
   return useMutation({
-    mutationFn: (body) => api.post("/v2/CreateBucket", { body }),
+    mutationFn: (body) => api.post<Bucket>("/v2/CreateBucket", { body }),
     ...options,
   });
 };
