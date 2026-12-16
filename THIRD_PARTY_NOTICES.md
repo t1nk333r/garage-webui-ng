@@ -39,6 +39,14 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## s3-garagehq-webui
+
+- Project: <https://github.com/genebit/s3-garagehq-webui>
+- Used for: the neutral gray palette of the Mono and Dark Mono themes, which
+  follows that fork's monochrome color tokens. Only colors were taken, no code.
+  The project is itself a fork of garage-webui, under the same MIT License and
+  © 2024 Khairul Hidayat notice reproduced in [`LICENSE`](LICENSE).
+
 ## Inter
 
 - Project: <https://github.com/rsms/inter>, packaged as

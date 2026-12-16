@@ -1,12 +1,17 @@
 // https://daisyui.com/docs/themes/
 //
-// The first entry is the default. "dark-pastel" is defined locally in
-// tailwind.config.js; every other name is a stock daisyUI theme whose shape
-// tokens are replaced there with pastel's, so only the colors differ.
+// The first entry is the default. "dark-pastel", "mono", "dark-mono",
+// "drivetek" and "dark-drivetek" are defined locally in tailwind.config.js;
+// every other name is a stock daisyUI theme. Either way the shape tokens are
+// pastel's, so only the colors differ.
 
 export const themes = [
   "dark-pastel",
   "pastel",
+  "mono",
+  "dark-mono",
+  "drivetek",
+  "dark-drivetek",
   "dark",
   "dracula",
   "cupcake",
@@ -26,6 +31,8 @@ export const DEFAULT_THEME: Themes = themes[0];
 // new dark theme must be added here or its chart colors will be the light set.
 export const darkThemes: ReadonlySet<Themes> = new Set<Themes>([
   "dark-pastel",
+  "dark-mono",
+  "dark-drivetek",
   "dark",
   "dracula",
   "dim",
