@@ -142,6 +142,15 @@ out here, so an agent working nearby doesn't fly blind:
   (`src/lib/theme-color.ts`) to the color behind the top bar on a phone:
   base-100 in refined, base-200 in original. There is no service worker on
   purpose; every page is live data.
+- **Operations page.** `src/pages/operations/` drives Garage's node-level
+  Admin API endpoints, which take `node` ("*" or a node ID) and answer per node
+  as `{success: {node: ...}, error: {node: msg}}`. A 200 can still carry
+  failed nodes, so every result goes through `nodeErrors` (`lib.ts`). Retry
+  goes to each node that reported a block, since each node has its own resync
+  queue; purge sends each block once (`purgePlan`), because one node's purge
+  deletes the objects cluster-wide. Four of these reads are POSTs, so they sit
+  in `viewerReadPOSTs` (`backend/middleware/auth.go`) for viewers; everything
+  else on the page is a write and stays admin-only.
 - **Directory listings.** `backend/router/listing.go` writes one generated
   `index.html` per folder into a website bucket (Garage never lists folders),
   and `listing_refresher.go` keeps them current: a 5 s debounce after the

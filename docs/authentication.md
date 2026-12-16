@@ -179,6 +179,13 @@ rules below do not allow is denied.
   short-lived token for a multi-object ZIP download. It is a `POST` only
   because the list of selected keys is too long for a URL, and it changes
   nothing, so a read-only viewer may call it.
+- Four Garage reads that take `POST` are allowed, also as exact matches, so a
+  viewer can see the Operations page: `/api/v2/ListWorkers`,
+  `/api/v2/GetWorkerInfo`, `/api/v2/GetWorkerVariable` and
+  `/api/v2/GetBlockInfo`. They report workers, tuning values and the objects
+  that use a data block, and change nothing. The writes beside them
+  (`SetWorkerVariable`, `LaunchRepairOperation`, `CreateMetadataSnapshot`,
+  `RetryBlockResync`, `PurgeBlocks`) stay denied.
 - Every other request, including any other `POST`, `PUT`, `PATCH` or `DELETE`,
   is denied with 403 `forbidden: read-only session`.
 

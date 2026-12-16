@@ -5,6 +5,7 @@ import {
   LayoutDashboard,
   LucideIcon,
   Settings,
+  Wrench,
 } from "lucide-react";
 
 export type NavItem = {
@@ -35,7 +36,10 @@ export const navGroups: NavGroup[] = [
   },
   {
     label: "Cluster",
-    items: [{ title: "Cluster", path: "/cluster", icon: HardDrive }],
+    items: [
+      { title: "Cluster", path: "/cluster", icon: HardDrive },
+      { title: "Operations", path: "/operations", icon: Wrench },
+    ],
   },
   {
     label: "System",

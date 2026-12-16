@@ -7,6 +7,7 @@ import { BASE_PATH } from "@/lib/consts";
 const LoginPage = lazy(() => import("@/pages/auth/login"));
 const SetupPage = lazy(() => import("@/pages/setup/page"));
 const ClusterPage = lazy(() => import("@/pages/cluster/page"));
+const OperationsPage = lazy(() => import("@/pages/operations/page"));
 const HomePage = lazy(() => import("@/pages/home/page"));
 const BucketsPage = lazy(() => import("@/pages/buckets/page"));
 const ManageBucketPage = lazy(() => import("@/pages/buckets/manage/page"));
@@ -43,6 +44,10 @@ const router = createBrowserRouter(
         {
           path: "cluster",
           Component: ClusterPage,
+        },
+        {
+          path: "operations",
+          Component: OperationsPage,
         },
         {
           path: "buckets",

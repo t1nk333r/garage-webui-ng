@@ -277,6 +277,61 @@ func TestIsViewerAllowed(t *testing.T) {
 			want:   false,
 		},
 		{
+			name:   "listing workers (a read that takes POST) is allowed",
+			method: http.MethodPost,
+			target: "/v2/ListWorkers?node=*",
+			want:   true,
+		},
+		{
+			name:   "reading worker variables is allowed",
+			method: http.MethodPost,
+			target: "/v2/GetWorkerVariable?node=*",
+			want:   true,
+		},
+		{
+			name:   "reading a block's references is allowed",
+			method: http.MethodPost,
+			target: "/v2/GetBlockInfo?node=n1",
+			want:   true,
+		},
+		{
+			name:   "setting a worker variable is denied",
+			method: http.MethodPost,
+			target: "/v2/SetWorkerVariable?node=*",
+			want:   false,
+		},
+		{
+			name:   "launching a repair is denied",
+			method: http.MethodPost,
+			target: "/v2/LaunchRepairOperation?node=*",
+			want:   false,
+		},
+		{
+			name:   "retrying block resync is denied",
+			method: http.MethodPost,
+			target: "/v2/RetryBlockResync?node=*",
+			want:   false,
+		},
+		{
+			name:   "purging blocks is denied",
+			method: http.MethodPost,
+			target: "/v2/PurgeBlocks?node=*",
+			want:   false,
+		},
+		{
+			name:   "taking a metadata snapshot is denied",
+			method: http.MethodPost,
+			target: "/v2/CreateMetadataSnapshot?node=*",
+			want:   false,
+		},
+		{
+			// Exact match, never a prefix.
+			name:   "a path that merely starts with an allowed read is denied",
+			method: http.MethodPost,
+			target: "/v2/ListWorkersX",
+			want:   false,
+		},
+		{
 			name:   "fetching the archive itself is allowed (it's a GET)",
 			method: http.MethodGet,
 			target: "/browse/b/archive",
