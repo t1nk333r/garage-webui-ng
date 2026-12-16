@@ -10,6 +10,8 @@ import {
   DirectoryListingStatus,
   DirectoryListingSync,
   DirectoryListingTheme,
+  LifecycleRule,
+  LifecycleStatus,
   Permissions,
   Quotas,
 } from "../types";
@@ -252,6 +254,35 @@ export const useRemoveBucket = (
 ) => {
   return useMutation({
     mutationFn: (id) => api.post("/v2/DeleteBucket", { params: { id } }),
+    ...options,
+  });
+};
+
+/**
+ * The bucket's lifecycle rules. `browseName` is what every data-plane route
+ * takes as {bucket}: lifecycle works on a bucket with no global alias.
+ */
+export const useLifecycle = (browseName: string) => {
+  return useQuery({
+    queryKey: ["lifecycle", browseName],
+    queryFn: () => api.get<LifecycleStatus>(`/lifecycle/${browseName}`),
+    enabled: !!browseName,
+  });
+};
+
+/**
+ * Replaces the bucket's whole rule set; an empty list removes every rule. The
+ * answer is what Garage stored.
+ */
+export const useUpdateLifecycle = (
+  browseName: string,
+  options?: UseMutationOptions<{ rules: LifecycleRule[] }, Error, LifecycleRule[]>
+) => {
+  return useMutation({
+    mutationFn: (rules: LifecycleRule[]) =>
+      api.put<{ rules: LifecycleRule[] }>(`/lifecycle/${browseName}`, {
+        body: { rules },
+      }),
     ...options,
   });
 };

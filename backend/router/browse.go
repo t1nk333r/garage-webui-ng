@@ -1297,8 +1297,43 @@ func fetchBucketInfo(cluster *utils.Cluster, segment string) (schema.Bucket, err
 	return info, nil
 }
 
-// bucketTarget is what a {bucket} path segment resolves to: credentials that
-// can read and write the bucket, and the name to send to S3 with them.
+// keyNeed is what a caller needs the signing key to be allowed to do.
+type keyNeed int
+
+const (
+	// needReadWrite is for object reads and writes: a key with read and write.
+	needReadWrite keyNeed = iota
+	// needOwner is for bucket configuration (lifecycle rules, CORS), which
+	// Garage answers only for a key with the Owner permission. Read and write
+	// are not required.
+	needOwner
+)
+
+// ownerCacheSuffix is added to bucketCredCacheKey for an owner resolution. A
+// '#' cannot occur in a bucket name or ID, so no bucket's read-write key can
+// collide with another's owner key, and the "key:<clusterID>:" prefix that
+// ProxyHandler evicts by still covers both.
+const ownerCacheSuffix = "#owner"
+
+// noUsableKeyError is resolveBucket's answer when the bucket has no key with
+// what the caller needs. It is the user's to fix in the Permissions tab, unlike
+// an admin API failure, so handlers can tell the two apart.
+type noUsableKeyError struct{ msg string }
+
+func (e *noUsableKeyError) Error() string { return e.msg }
+
+// resolveCacheKey is where resolveBucket caches a resolution for need.
+func resolveCacheKey(clusterID, segment string, need keyNeed) string {
+	key := bucketCredCacheKey(clusterID, segment)
+	if need == needOwner {
+		key += ownerCacheSuffix
+	}
+	return key
+}
+
+// bucketTarget is what a {bucket} path segment resolves to: credentials for the
+// bucket (read-write or owner, by keyNeed), and the name to send to S3 with
+// them.
 type bucketTarget struct {
 	Creds aws.CredentialsProvider
 	// Name is the bucket name S3 must see for these credentials: a global
@@ -1309,12 +1344,13 @@ type bucketTarget struct {
 // resolveBucket turns a {bucket} path segment (a global alias, or a bucket ID)
 // into a bucketTarget, cached for an hour under bucketCredCacheKey.
 //
-// Among the keys with read and write access, the first one is used, except
-// that a bucket with no global alias needs one that also has a local alias for
-// it (S3 resolves a bucket name through the signing key's local aliases).
-// Secrets are fetched for the chosen key only.
-func resolveBucket(cluster *utils.Cluster, segment string) (bucketTarget, error) {
-	cacheKey := bucketCredCacheKey(cluster.ID, segment)
+// Among the keys that have what need asks for (read and write access, or the
+// Owner permission), the first one is used, except that a bucket with no global
+// alias needs one that also has a local alias for it (S3 resolves a bucket name
+// through the signing key's local aliases). Secrets are fetched for the chosen
+// key only.
+func resolveBucket(cluster *utils.Cluster, segment string, need keyNeed) (bucketTarget, error) {
+	cacheKey := resolveCacheKey(cluster.ID, segment, need)
 	if cached := utils.Cache.Get(cacheKey); cached != nil {
 		return cached.(bucketTarget), nil
 	}
@@ -1338,7 +1374,11 @@ func resolveBucket(cluster *utils.Cluster, segment string) (bucketTarget, error)
 	var chosen *schema.KeyElement
 	for i := range bucketData.Keys {
 		k := &bucketData.Keys[i]
-		if !k.Permissions.Read || !k.Permissions.Write {
+		if need == needOwner {
+			if !k.Permissions.Owner {
+				continue
+			}
+		} else if !k.Permissions.Read || !k.Permissions.Write {
 			continue
 		}
 		if needLocalAlias {
@@ -1367,11 +1407,18 @@ func resolveBucket(cluster *utils.Cluster, segment string) (bucketTarget, error)
 		if needLocalAlias {
 			hint = "; a bucket without a global alias also needs that key to have a local alias for it"
 		}
-		return bucketTarget{}, fmt.Errorf(
+		if need == needOwner {
+			return bucketTarget{}, &noUsableKeyError{fmt.Sprintf(
+				"no access key with Owner permission is assigned to bucket %q; "+
+					"give a key Owner permission in the Permissions tab to manage lifecycle rules and CORS%s",
+				segment, hint,
+			)}
+		}
+		return bucketTarget{}, &noUsableKeyError{fmt.Sprintf(
 			"no access key with read and write permission is assigned to bucket %q; "+
 				"grant a key read and write access to this bucket in the Permissions tab%s",
 			segment, hint,
-		)
+		)}
 	}
 
 	target := bucketTarget{
@@ -1400,15 +1447,15 @@ func refusedCredentials(err error) bool {
 	return errors.As(err, &apiErr) && apiErr.ErrorCode() == "NoSuchBucket"
 }
 
-// forgetRefusedCredentials returns an S3 client option that drops the bucket's
-// cached credentials whenever Garage refuses them, so the next request fetches
+// forgetRefusedCredentials returns an S3 client option that drops the cache
+// entry cacheKey (the one resolveBucket filled for this client) whenever Garage
+// refuses its credentials, so the next request fetches
 // a fresh key instead of failing until the entry expires. This covers a key
 // that was denied, deleted or expired, or an alias that moved, by any means
 // (this console, the garage CLI, another console). It never retries: replaying
 // a PUT body is unsafe, and the next request already recovers. The error is
 // returned unchanged.
-func forgetRefusedCredentials(clusterID, bucket string) func(*s3.Options) {
-	cacheKey := bucketCredCacheKey(clusterID, bucket)
+func forgetRefusedCredentials(cacheKey string) func(*s3.Options) {
 	return func(o *s3.Options) {
 		o.APIOptions = append(o.APIOptions, func(stack *middleware.Stack) error {
 			return stack.Deserialize.Add(middleware.DeserializeMiddlewareFunc(
@@ -1437,11 +1484,24 @@ func getS3Client(cluster *utils.Cluster, bucket string) (*s3.Client, string, err
 	return getS3ClientForEndpoint(cluster, bucket, cluster.GetS3Endpoint())
 }
 
+// getS3OwnerClient is getS3Client with a key that has the Owner permission, for
+// the bucket configuration endpoints (lifecycle, CORS) that Garage answers only
+// to an owner. It never falls back to the read-write key.
+func getS3OwnerClient(cluster *utils.Cluster, bucket string) (*s3.Client, string, error) {
+	return newS3Client(cluster, bucket, cluster.GetS3Endpoint(), needOwner)
+}
+
 func getS3ClientForEndpoint(cluster *utils.Cluster, bucket, endpoint string) (*s3.Client, string, error) {
-	target, err := resolveBucket(cluster, bucket)
+	return newS3Client(cluster, bucket, endpoint, needReadWrite)
+}
+
+func newS3Client(cluster *utils.Cluster, bucket, endpoint string, need keyNeed) (*s3.Client, string, error) {
+	target, err := resolveBucket(cluster, bucket, need)
 	if err != nil {
 		return nil, "", fmt.Errorf("cannot get credentials for bucket %s: %w", bucket, err)
 	}
+
+	cacheKey := resolveCacheKey(cluster.ID, bucket, need)
 
 	// Determine whether to disable HTTPS
 	disableHTTPS := !strings.HasPrefix(endpoint, "https://")
@@ -1462,7 +1522,7 @@ func getS3ClientForEndpoint(cluster *utils.Cluster, bucket, endpoint string) (*s
 				SigningRegion: cluster.GetS3Region(),
 			}, nil
 		})
-	}, forgetRefusedCredentials(cluster.ID, bucket))
+	}, forgetRefusedCredentials(cacheKey))
 
 	return client, target.Name, nil
 }
