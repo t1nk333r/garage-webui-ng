@@ -4,7 +4,7 @@ import {
   UseMutationOptions,
   useQuery,
 } from "@tanstack/react-query";
-import { Key, KeyInfo } from "./types";
+import { Key, KeyInfo, UpdateKeyBody } from "./types";
 import { CreateKeySchema } from "./schema";
 
 export const useKeys = () => {
@@ -33,6 +33,26 @@ export const useRemoveKey = (
 ) => {
   return useMutation({
     mutationFn: (id) => api.post("/v2/DeleteKey", { params: { id } }),
+    ...options,
+  });
+};
+
+/** One key's details, without its secret. */
+export const useKeyInfo = (id?: string | null) => {
+  return useQuery({
+    queryKey: ["key", id],
+    queryFn: () => api.get<KeyInfo>("/v2/GetKeyInfo", { params: { id } }),
+    enabled: !!id,
+  });
+};
+
+export const useUpdateKey = (
+  id?: string | null,
+  options?: UseMutationOptions<KeyInfo, Error, UpdateKeyBody>
+) => {
+  return useMutation({
+    mutationFn: (body) =>
+      api.post<KeyInfo>("/v2/UpdateKey", { params: { id }, body }),
     ...options,
   });
 };

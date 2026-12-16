@@ -1,12 +1,14 @@
 import Button from "@/components/ui/button";
 import Page from "@/context/page-context";
-import { Copy, Eye, Trash } from "lucide-react";
-import { Card, Input, Table } from "react-daisyui";
+import { Copy, Eye, Pencil, Info, Trash } from "lucide-react";
+import { Badge, Card, Input, Table } from "react-daisyui";
 import { useKeys, useRemoveKey } from "./hooks";
 import { KeyInfo } from "./types";
 import CreateKeyDialog from "./components/create-key-dialog";
+import KeyDialog from "./components/key-dialog";
+import { keyDialog } from "./stores";
 import { toast } from "sonner";
-import { copyToClipboard, handleError } from "@/lib/utils";
+import { copyToClipboard, dayjs, handleError } from "@/lib/utils";
 import { useCallback, useMemo, useState } from "react";
 import api from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
@@ -81,6 +83,7 @@ const KeysPage = () => {
               <span>Name</span>
               <span>Key ID</span>
               <span>Secret key</span>
+              <span>Expires</span>
               <span />
             </Table.Head>
 
@@ -88,7 +91,13 @@ const KeysPage = () => {
               {items?.map((key, idx) => (
                 <Table.Row key={key.id}>
                   <span>{idx + 1}</span>
-                  <span>{key.name}</span>
+                  <button
+                    type="button"
+                    className="link link-hover text-left"
+                    onClick={() => keyDialog.open({ id: key.id })}
+                  >
+                    {key.name || "(unnamed)"}
+                  </button>
                   <div className="flex flex-row items-center">
                     <p className="truncate max-w-20" title={key.id}>
                       {key.id}
@@ -125,10 +134,31 @@ const KeysPage = () => {
                   )}
 
                   <span>
+                    {key.expired ? (
+                      <Badge color="error" size="sm">
+                        Expired
+                      </Badge>
+                    ) : key.expiration ? (
+                      <span title={key.expiration}>
+                        {dayjs(key.expiration).format("YYYY-MM-DD HH:mm")}
+                      </span>
+                    ) : (
+                      <span className="text-base-content/60">Never</span>
+                    )}
+                  </span>
+
+                  <span className="flex justify-end">
+                    <Button
+                      color="ghost"
+                      icon={canWrite ? Pencil : Info}
+                      aria-label={canWrite ? "Edit key" : "Key details"}
+                      onClick={() => keyDialog.open({ id: key.id })}
+                    />
                     {canWrite && (
                       <Button
                         color="ghost"
                         icon={Trash}
+                        aria-label="Remove key"
                         onClick={() => onRemove(key.id)}
                       />
                     )}
@@ -139,6 +169,8 @@ const KeysPage = () => {
           </Table>
         </div>
       </Card>
+
+      <KeyDialog />
     </div>
   );
 };
