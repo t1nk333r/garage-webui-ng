@@ -18,14 +18,14 @@ type Props = {
 
 const ObjectActions = ({ prefix = "", object }: Props) => {
   const { canWrite } = useAuth();
-  const { bucketName } = useBucketContext();
+  const { browseName } = useBucketContext();
   const queryClient = useQueryClient();
   const isDirectory = object.objectKey.endsWith("/");
 
-  const deleteObject = useDeleteObject(bucketName, {
+  const deleteObject = useDeleteObject(browseName, {
     onSuccess: () => {
       toast.success(isDirectory ? "Folder deleted" : "Object deleted");
-      queryClient.invalidateQueries({ queryKey: ["browse", bucketName] });
+      queryClient.invalidateQueries({ queryKey: ["browse", browseName] });
     },
     onError: handleError,
   });

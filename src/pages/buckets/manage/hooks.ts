@@ -15,19 +15,19 @@ import {
 } from "../types";
 import { handleError } from "@/lib/utils";
 
-export const useMultipartUploads = (bucketName: string) => {
+export const useMultipartUploads = (browseName: string) => {
   return useQuery({
-    queryKey: ["multipart", bucketName],
+    queryKey: ["multipart", browseName],
     queryFn: () =>
       api.get<{ uploads: { key: string; uploadId: string; initiated: string }[] }>(
-        `/multipart/${bucketName}`
+        `/multipart/${browseName}`
       ),
-    enabled: !!bucketName,
+    enabled: !!browseName,
   });
 };
 
 export const useAbortMultipart = (
-  bucketName: string,
+  browseName: string,
   options?: MutationOptions<
     unknown,
     Error,
@@ -36,7 +36,7 @@ export const useAbortMultipart = (
 ) => {
   return useMutation({
     mutationFn: (v) =>
-      api.delete(`/multipart/${bucketName}`, {
+      api.delete(`/multipart/${browseName}`, {
         params: "all" in v ? { all: true } : { key: v.key, uploadId: v.uploadId },
       }),
     ...options,
@@ -101,17 +101,18 @@ export const classifyObjectProbe = (
 };
 
 /**
- * Probes whether `key` exists in `bucketName`. A GET to /browse/{bucket}/{key}
+ * Probes whether `key` exists in the bucket. A GET to /browse/{bucket}/{key}
  * with no view/dl/thumb parameter performs a HeadObject server-side.
  *
- * `bucketName` is the bucket's GLOBAL ALIAS, not its id — every /browse route
- * resolves credentials via GetBucketInfo?globalAlias=.
+ * `browseName` is what every data-plane route takes as {bucket}: the global
+ * alias, or the bucket's id when it has none (see `browseName` in
+ * manage/context.ts).
  */
-export const useObjectExists = (bucketName: string, key?: string | null) => {
+export const useObjectExists = (browseName: string, key?: string | null) => {
   const query = useQuery({
-    queryKey: ["object-exists", bucketName, key],
-    queryFn: () => api.get(`/browse/${bucketName}/${encodeObjectPath(key!)}`),
-    enabled: !!bucketName && !!key,
+    queryKey: ["object-exists", browseName, key],
+    queryFn: () => api.get(`/browse/${browseName}/${encodeObjectPath(key!)}`),
+    enabled: !!browseName && !!key,
     // A 404 is the answer, not a transient failure worth retrying.
     retry: false,
   });

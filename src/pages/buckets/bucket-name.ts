@@ -10,8 +10,8 @@ export const bucketAliases = (bucket: Named): string[] => [
 
 /**
  * The name to show for a bucket: its first alias, or a shortened id for a
- * bucket that has none (such a bucket cannot be browsed — see
- * getBucketCredentials in backend/router/browse.go).
+ * bucket that has none. Such a bucket can still be browsed, by its id (see
+ * `browseName` in manage/context.ts).
  */
 export const bucketDisplayName = (bucket: Named): string =>
   bucketAliases(bucket)[0] ?? `${bucket.id.slice(0, 12)}…`;

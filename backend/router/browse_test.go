@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"crypto/md5"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"encoding/xml"
@@ -880,8 +881,18 @@ type s3Fixture struct {
 	websiteAccess bool
 	indexDocument string
 
+	// bucketID, globalAliases and keys replace the defaults (ID "id-"+bucket,
+	// one global alias, one read-write key) once the matching setter is called,
+	// so a test can describe a bucket that has only a local alias.
+	bucketID      string
+	globalAliases []string
+	aliasesSet    bool
+	keys          []fixtureKey
+	keysSet       bool
+
 	adminMu    sync.Mutex
 	adminPaths []string
+	adminURIs  []string
 }
 
 type fixtureObject struct {
@@ -908,11 +919,22 @@ type fixtureRequest struct {
 	Method string
 	Path   string
 	Query  url.Values
+	// Authorization is the SigV4 header, whose Credential= scope names the key
+	// the request was signed with.
+	Authorization string
+}
+
+// fixtureKey is one access key the fake admin API reports as attached to the
+// fixture's bucket.
+type fixtureKey struct {
+	id           string
+	read, write  bool
+	localAliases []string // this key's local aliases for the bucket
 }
 
 // newS3Fixture starts a fake admin server and a fake S3 server, points the
 // real handlers at both via t.Setenv, and registers cleanup. bucket must be
-// unique to this test: getBucketCredentials caches per-bucket credentials for
+// unique to this test: resolveBucket caches per-bucket credentials for
 // ~1h (backend/router/browse.go), and only a 403, a NoSuchBucket answer or a
 // key/alias change through the proxy drops them, so a shared bucket name
 // would let one test's credentials leak into another's and make results
@@ -932,30 +954,65 @@ func newS3Fixture(t *testing.T, bucket string) *s3Fixture {
 	f.adminServer = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.adminMu.Lock()
 		f.adminPaths = append(f.adminPaths, r.URL.Path)
+		f.adminURIs = append(f.adminURIs, r.URL.RequestURI())
 		f.adminMu.Unlock()
 
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case strings.HasPrefix(r.URL.Path, "/v2/GetBucketInfo"):
 			f.mu.Lock()
+			aliases := []string{bucket}
+			if f.aliasesSet {
+				aliases = f.globalAliases
+			}
+			keys := []schema.KeyElement{
+				{AccessKeyID: accessKeyID, Permissions: schema.Permissions{Read: true, Write: true}},
+			}
+			if f.keysSet {
+				keys = nil
+				for _, k := range f.keys {
+					keys = append(keys, schema.KeyElement{
+						AccessKeyID:        k.id,
+						Permissions:        schema.Permissions{Read: k.read, Write: k.write},
+						BucketLocalAliases: k.localAliases,
+					})
+				}
+			}
 			info := schema.Bucket{
 				ID:            f.BucketID(),
-				GlobalAliases: []string{bucket},
+				GlobalAliases: aliases,
 				WebsiteAccess: f.websiteAccess,
 				WebsiteConfig: schema.WebsiteConfig{IndexDocument: f.indexDocument},
-				Keys: []schema.KeyElement{
-					{AccessKeyID: accessKeyID, Permissions: schema.Permissions{Read: true, Write: true}},
-				},
+				Keys:          keys,
+			}
+			known := true
+			q := r.URL.Query()
+			if id := q.Get("id"); id != "" {
+				known = id == f.BucketID()
+			}
+			if alias := q.Get("globalAlias"); alias != "" && f.aliasesSet {
+				known = false
+				for _, a := range f.globalAliases {
+					known = known || a == alias
+				}
 			}
 			f.mu.Unlock()
+			if !known {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
 			_ = json.NewEncoder(w).Encode(info)
 		case strings.HasPrefix(r.URL.Path, "/v2/ListBuckets"):
 			_ = json.NewEncoder(w).Encode([]schema.GetBucketsRes{
 				{ID: f.BucketID(), GlobalAliases: []string{bucket}},
 			})
 		case strings.HasPrefix(r.URL.Path, "/v2/GetKeyInfo"):
+			id := r.URL.Query().Get("id")
+			if id == "" {
+				id = accessKeyID
+			}
 			_ = json.NewEncoder(w).Encode(schema.KeyElement{
-				AccessKeyID:     accessKeyID,
+				AccessKeyID:     id,
 				SecretAccessKey: "test-secret",
 			})
 		default:
@@ -1010,7 +1067,45 @@ func (f *s3Fixture) PutTestObjectMeta(key, body, contentType string, metadata ma
 
 // BucketID is the ID the fake admin API reports for the fixture's bucket.
 func (f *s3Fixture) BucketID() string {
+	if f.bucketID != "" {
+		return f.bucketID
+	}
 	return "id-" + f.bucket
+}
+
+// UseHexBucketID gives the bucket a real-looking 64-hex ID, derived from its
+// (test-unique) name, and returns it: the form a {bucket} path segment must
+// have to be read as an ID.
+func (f *s3Fixture) UseHexBucketID() string {
+	sum := sha256.Sum256([]byte("bucket-id:" + f.bucket))
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.bucketID = hex.EncodeToString(sum[:])
+	return f.bucketID
+}
+
+// SetGlobalAliases replaces the bucket's global aliases; none leaves it with
+// only local aliases. GetBucketInfo by a global alias not in the list is 404.
+func (f *s3Fixture) SetGlobalAliases(aliases ...string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.globalAliases = aliases
+	f.aliasesSet = true
+}
+
+// SetKeys replaces the keys the bucket reports as attached, in order.
+func (f *s3Fixture) SetKeys(keys ...fixtureKey) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.keys = keys
+	f.keysSet = true
+}
+
+// AdminURIs returns every admin request as path plus query, in arrival order.
+func (f *s3Fixture) AdminURIs() []string {
+	f.adminMu.Lock()
+	defer f.adminMu.Unlock()
+	return append([]string(nil), f.adminURIs...)
 }
 
 // SetWebsite sets the website settings GetBucketInfo reports.
@@ -1120,9 +1215,10 @@ func (f *s3Fixture) recordRequest(r *http.Request) {
 	f.requestsMu.Lock()
 	defer f.requestsMu.Unlock()
 	f.requests = append(f.requests, fixtureRequest{
-		Method: r.Method,
-		Path:   r.URL.Path,
-		Query:  r.URL.Query(),
+		Method:        r.Method,
+		Path:          r.URL.Path,
+		Query:         r.URL.Query(),
+		Authorization: r.Header.Get("Authorization"),
 	})
 }
 
@@ -2883,7 +2979,7 @@ func TestRefusedCredentials(t *testing.T) {
 }
 
 // countKeyInfo is how many times the fake admin API was asked for a key's
-// secret, which is how many times getBucketCredentials missed its cache.
+// secret, which is how many times resolveBucket missed its cache.
 func countKeyInfo(f *s3Fixture) int {
 	n := 0
 	for _, p := range f.AdminPaths() {
@@ -2993,4 +3089,251 @@ func TestEvictRefusedBucketCredentials(t *testing.T) {
 			t.Errorf("GetKeyInfo calls = %d, want 1 (NoSuchKey says nothing about the key)", got)
 		}
 	})
+}
+
+// --- buckets opened by ID (plan 066) -------------------------------------------
+
+// s3BucketOf is the bucket name a recorded S3 request addressed: the first
+// segment of its path-style URL.
+func s3BucketOf(r fixtureRequest) string {
+	return strings.SplitN(strings.TrimPrefix(r.Path, "/"), "/", 2)[0]
+}
+
+// signingKeyOf is the access key ID in a request's SigV4 credential scope.
+func signingKeyOf(r fixtureRequest) string {
+	_, rest, ok := strings.Cut(r.Authorization, "Credential=")
+	if !ok {
+		return ""
+	}
+	id, _, _ := strings.Cut(rest, "/")
+	return id
+}
+
+// listSegment lists the bucket's root through the real handler, naming it by
+// segment, and returns the recorder.
+func listSegment(segment string) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	(&Browse{}).GetObjects(rec, newGetObjectsRequest(segment, nil))
+	return rec
+}
+
+// assertS3Bucket fails unless the fixture saw at least one S3 request and every
+// one of them was addressed to want.
+func assertS3Bucket(t *testing.T, f *s3Fixture, want string) {
+	t.Helper()
+	reqs := f.Requests()
+	if len(reqs) == 0 {
+		t.Fatal("no S3 request reached the fake server")
+	}
+	for _, r := range reqs {
+		if got := s3BucketOf(r); got != want {
+			t.Errorf("S3 request %s %s addressed bucket %q, want %q", r.Method, r.Path, got, want)
+		}
+	}
+}
+
+// getKeyInfoIDs returns the key IDs the fake admin API was asked for.
+func getKeyInfoIDs(t *testing.T, f *s3Fixture) []string {
+	t.Helper()
+	var ids []string
+	for _, uri := range f.AdminURIs() {
+		if !strings.HasPrefix(uri, "/v2/GetKeyInfo") {
+			continue
+		}
+		u, err := url.Parse(uri)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, u.Query().Get("id"))
+	}
+	return ids
+}
+
+func TestIsBucketID(t *testing.T) {
+	hex64 := strings.Repeat("0123456789abcdef", 4)
+	cases := []struct {
+		name string
+		in   string
+		want bool
+	}{
+		{"64 lowercase hex", hex64, true},
+		{"63 characters", hex64[:63], false},
+		{"65 characters", hex64 + "a", false},
+		{"uppercase hex", strings.ToUpper(hex64), false},
+		{"64 characters with a g", hex64[:63] + "g", false},
+		{"a bucket name", "photos", false},
+		{"empty", "", false},
+	}
+	for _, c := range cases {
+		if got := isBucketID(c.in); got != c.want {
+			t.Errorf("isBucketID(%s) = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestResolveBucketByGlobalAlias(t *testing.T) {
+	f := newS3Fixture(t, "resolve-alias-bucket")
+	f.PutTestObject("a.txt", "a", "text/plain")
+
+	if rec := listSegment(f.bucket); rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200, body=%s", rec.Code, rec.Body.String())
+	}
+	assertS3Bucket(t, f, "resolve-alias-bucket")
+	for _, r := range f.Requests() {
+		if got := signingKeyOf(r); got != "AKIATESTFIXTURE" {
+			t.Errorf("request signed by %q, want the read-write key AKIATESTFIXTURE", got)
+		}
+	}
+	var lookups []string
+	for _, uri := range f.AdminURIs() {
+		if strings.HasPrefix(uri, "/v2/GetBucketInfo") {
+			lookups = append(lookups, uri)
+		}
+	}
+	if want := "/v2/GetBucketInfo?globalAlias=resolve-alias-bucket"; len(lookups) != 1 || lookups[0] != want {
+		t.Errorf("bucket lookups = %v, want exactly %q", lookups, want)
+	}
+}
+
+func TestResolveBucketByIDUsesTheGlobalAlias(t *testing.T) {
+	f := newS3Fixture(t, "resolve-id-with-alias-bucket")
+	id := f.UseHexBucketID()
+	f.PutTestObject("a.txt", "a", "text/plain")
+
+	if rec := listSegment(id); rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200, body=%s", rec.Code, rec.Body.String())
+	}
+	assertS3Bucket(t, f, "resolve-id-with-alias-bucket")
+	var lookups []string
+	for _, uri := range f.AdminURIs() {
+		if strings.HasPrefix(uri, "/v2/GetBucketInfo") {
+			lookups = append(lookups, uri)
+		}
+	}
+	if want := "/v2/GetBucketInfo?id=" + id; len(lookups) != 1 || lookups[0] != want {
+		t.Errorf("bucket lookups = %v, want exactly %q", lookups, want)
+	}
+}
+
+func TestResolveBucketByIDThroughALocalAlias(t *testing.T) {
+	f := newS3Fixture(t, "resolve-local-alias-bucket")
+	id := f.UseHexBucketID()
+	f.SetGlobalAliases()
+	f.SetKeys(
+		fixtureKey{id: "AKIAKEYA", read: true, write: false, localAliases: []string{"a-name"}},
+		fixtureKey{id: "AKIAKEYB", read: true, write: true, localAliases: []string{"b-name", "b-other"}},
+	)
+	f.PutTestObject("a.txt", "a", "text/plain")
+
+	rec := listSegment(id)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200, body=%s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "a.txt") {
+		t.Errorf("listing = %s, want a.txt", rec.Body.String())
+	}
+	assertS3Bucket(t, f, "b-name")
+	for _, r := range f.Requests() {
+		if got := signingKeyOf(r); got != "AKIAKEYB" {
+			t.Errorf("request signed by %q, want the read-write key AKIAKEYB", got)
+		}
+	}
+	if got := getKeyInfoIDs(t, f); len(got) != 1 || got[0] != "AKIAKEYB" {
+		t.Errorf("GetKeyInfo was asked for %v, want only AKIAKEYB", got)
+	}
+}
+
+func TestResolveBucketSkipsAKeyWithoutALocalAlias(t *testing.T) {
+	f := newS3Fixture(t, "resolve-skip-no-alias-bucket")
+	id := f.UseHexBucketID()
+	f.SetGlobalAliases()
+	f.SetKeys(
+		fixtureKey{id: "AKIANOALIAS", read: true, write: true},
+		fixtureKey{id: "AKIAHASALIAS", read: true, write: true, localAliases: []string{"x-name"}},
+	)
+
+	if rec := listSegment(id); rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200, body=%s", rec.Code, rec.Body.String())
+	}
+	assertS3Bucket(t, f, "x-name")
+	if got := getKeyInfoIDs(t, f); len(got) != 1 || got[0] != "AKIAHASALIAS" {
+		t.Errorf("GetKeyInfo was asked for %v, want only AKIAHASALIAS", got)
+	}
+}
+
+func TestResolveBucketWithNoUsableAliasFails(t *testing.T) {
+	f := newS3Fixture(t, "resolve-no-alias-bucket")
+	id := f.UseHexBucketID()
+	f.SetGlobalAliases()
+	f.SetKeys(
+		fixtureKey{id: "AKIANOALIAS", read: true, write: true},
+		fixtureKey{id: "AKIAREADONLY", read: true, write: false, localAliases: []string{"ro-name"}},
+	)
+
+	rec := listSegment(id)
+	if rec.Code < 400 {
+		t.Fatalf("status = %d, want an error", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), "local alias") {
+		t.Errorf("error = %s, want it to mention the local alias", rec.Body.String())
+	}
+	if n := len(f.Requests()); n != 0 {
+		t.Errorf("%d S3 requests sent for a bucket with no usable key", n)
+	}
+	if got := getKeyInfoIDs(t, f); len(got) != 0 {
+		t.Errorf("GetKeyInfo was asked for %v, want no secret fetched", got)
+	}
+}
+
+func TestResolveBucketCachesTheLocalAliasName(t *testing.T) {
+	f := newS3Fixture(t, "resolve-cache-bucket")
+	id := f.UseHexBucketID()
+	f.SetGlobalAliases()
+	f.SetKeys(fixtureKey{id: "AKIAKEYB", read: true, write: true, localAliases: []string{"b-name"}})
+
+	for i := 0; i < 2; i++ {
+		if rec := listSegment(id); rec.Code != http.StatusOK {
+			t.Fatalf("request %d status = %d, want 200, body=%s", i+1, rec.Code, rec.Body.String())
+		}
+	}
+	assertS3Bucket(t, f, "b-name")
+	if n := len(f.Requests()); n != 2 {
+		t.Errorf("S3 requests = %d, want 2", n)
+	}
+	lookups := 0
+	for _, p := range f.AdminPaths() {
+		if strings.HasPrefix(p, "/v2/GetBucketInfo") {
+			lookups++
+		}
+	}
+	if lookups != 1 {
+		t.Errorf("GetBucketInfo calls = %d, want 1 (the second request must come from the cache)", lookups)
+	}
+}
+
+func TestResolveBucketByIDDropsRefusedCredentials(t *testing.T) {
+	f := newS3Fixture(t, "resolve-evict-bucket")
+	id := f.UseHexBucketID()
+	f.SetGlobalAliases()
+	f.SetKeys(fixtureKey{id: "AKIAKEYB", read: true, write: true, localAliases: []string{"b-name"}})
+
+	if rec := listSegment(id); rec.Code != http.StatusOK {
+		t.Fatalf("first request status = %d, want 200", rec.Code)
+	}
+	f.onListObjectsV2 = func(w http.ResponseWriter, r *http.Request) bool {
+		w.Header().Set("Content-Type", "application/xml")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = io.WriteString(w, `<?xml version="1.0" encoding="UTF-8"?><Error><Code>AccessDenied</Code><Message>Forbidden</Message></Error>`)
+		return true
+	}
+	if rec := listSegment(id); rec.Code < 400 {
+		t.Fatalf("request answered 403 by S3 got status %d, want a failure", rec.Code)
+	}
+	f.onListObjectsV2 = nil
+	if rec := listSegment(id); rec.Code != http.StatusOK {
+		t.Fatalf("recovery request status = %d, want 200", rec.Code)
+	}
+	if got := countKeyInfo(f); got != 2 {
+		t.Errorf("GetKeyInfo calls = %d, want 2: the refused entry for the ID-addressed bucket was not dropped", got)
+	}
 }

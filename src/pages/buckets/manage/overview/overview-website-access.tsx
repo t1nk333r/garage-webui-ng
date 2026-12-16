@@ -27,7 +27,7 @@ import DirectoryListingSection from "./overview-directory-listing";
 
 const WebsiteAccessSection = () => {
   const { canWrite } = useAuth();
-  const { bucket: data, bucketName } = useBucketContext();
+  const { bucket: data, bucketName, browseName } = useBucketContext();
   const { data: config } = useConfig();
   const form = useForm<WebsiteConfigSchema>({
     resolver: zodResolver(websiteConfigSchema),
@@ -45,11 +45,11 @@ const WebsiteAccessSection = () => {
   const indexDoc = data?.websiteConfig?.indexDocument;
   const errorDoc = data?.websiteConfig?.errorDocument;
   const indexPresence = useObjectExists(
-    bucketName,
+    browseName,
     data?.websiteAccess ? indexDoc : null
   );
   const errorPresence = useObjectExists(
-    bucketName,
+    browseName,
     data?.websiteAccess ? errorDoc : null
   );
 

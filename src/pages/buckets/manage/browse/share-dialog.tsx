@@ -20,14 +20,14 @@ const EXPIRY_OPTIONS = [
 
 const ShareDialog = () => {
   const { isOpen, data, dialogRef } = shareDialog.use();
-  const { bucket, bucketName } = useBucketContext();
+  const { bucket, bucketName, browseName } = useBucketContext();
   const { data: config } = useConfig();
   const [expires, setExpires] = useState(EXPIRY_OPTIONS[1].value);
   const [linkResult, setLinkResult] = useState<{
     key: string;
     url: string;
   } | null>(null);
-  const shareLink = useShareLink(bucketName);
+  const shareLink = useShareLink(browseName);
 
   const objectKey = (data?.prefix ?? "") + (data?.key ?? "");
   const publicAccess = getPublicAccess(

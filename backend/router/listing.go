@@ -185,13 +185,11 @@ func lastListingSync(bucketID string) *schema.DirectoryListingSync {
 
 // --- bucket config --------------------------------------------------------
 
-func fetchBucketByAlias(cluster *utils.Cluster, bucket string) (schema.Bucket, error) {
-	var info schema.Bucket
-	body, err := cluster.Fetch("/v2/GetBucketInfo?globalAlias="+url.QueryEscape(bucket), &utils.FetchOptions{})
+// fetchBucket reads the bucket a {bucket} path segment names: a global alias,
+// or a bucket ID.
+func fetchBucket(cluster *utils.Cluster, bucket string) (schema.Bucket, error) {
+	info, err := fetchBucketInfo(cluster, bucket)
 	if err != nil {
-		return info, fmt.Errorf("cannot read bucket %q: %w", bucket, err)
-	}
-	if err := json.Unmarshal(body, &info); err != nil {
 		return info, fmt.Errorf("cannot read bucket %q: %w", bucket, err)
 	}
 	return info, nil
@@ -237,15 +235,15 @@ func isGeneratedListing(meta map[string]string) bool {
 
 // headIndex reports who owns key. It is the only thing a write or delete
 // trusts, and it is re-run immediately before each one.
-func headIndex(ctx context.Context, client *s3.Client, bucket, key string) (indexState, error) {
-	state, _, err := headIndexMeta(ctx, client, bucket, key)
+func headIndex(ctx context.Context, client *s3.Client, s3Bucket, key string) (indexState, error) {
+	state, _, err := headIndexMeta(ctx, client, s3Bucket, key)
 	return state, err
 }
 
 // headIndexMeta is headIndex that also returns the object's user metadata.
-func headIndexMeta(ctx context.Context, client *s3.Client, bucket, key string) (indexState, map[string]string, error) {
+func headIndexMeta(ctx context.Context, client *s3.Client, s3Bucket, key string) (indexState, map[string]string, error) {
 	out, err := client.HeadObject(ctx, &s3.HeadObjectInput{
-		Bucket: aws.String(bucket),
+		Bucket: aws.String(s3Bucket),
 		Key:    aws.String(key),
 	})
 	if err != nil {
@@ -269,9 +267,9 @@ func listingPageMeta(theme schema.DirectoryListingTheme) map[string]string {
 	return meta
 }
 
-func putListingPage(ctx context.Context, client *s3.Client, bucket, key string, body []byte, meta map[string]string) error {
+func putListingPage(ctx context.Context, client *s3.Client, s3Bucket, key string, body []byte, meta map[string]string) error {
 	_, err := client.PutObject(ctx, &s3.PutObjectInput{
-		Bucket:        aws.String(bucket),
+		Bucket:        aws.String(s3Bucket),
 		Key:           aws.String(key),
 		Body:          bytes.NewReader(body),
 		ContentLength: aws.Int64(int64(len(body))),
@@ -289,13 +287,13 @@ func putListingPage(ctx context.Context, client *s3.Client, bucket, key string, 
 
 // deleteListingPage deletes key only if it is still one of ours, judged by a
 // HEAD made immediately before the delete.
-func deleteListingPage(ctx context.Context, client *s3.Client, bucket, key string) (bool, error) {
-	state, err := headIndex(ctx, client, bucket, key)
+func deleteListingPage(ctx context.Context, client *s3.Client, s3Bucket, key string) (bool, error) {
+	state, err := headIndex(ctx, client, s3Bucket, key)
 	if err != nil || state != indexGenerated {
 		return false, err
 	}
 	if _, err := client.DeleteObject(ctx, &s3.DeleteObjectInput{
-		Bucket: aws.String(bucket),
+		Bucket: aws.String(s3Bucket),
 		Key:    aws.String(key),
 	}); err != nil {
 		return false, fmt.Errorf("cannot delete %q: %w", key, err)
@@ -313,11 +311,11 @@ type listingObject struct {
 // walkListingObjects lists every key in the bucket, keeping those keep
 // accepts (nil keeps all). maxPages <= 0 means no cap; complete is false when
 // the cap stopped the walk before the end of the listing.
-func walkListingObjects(ctx context.Context, client *s3.Client, bucket string, maxPages int, keep func(string) bool) (objs []listingObject, complete bool, err error) {
+func walkListingObjects(ctx context.Context, client *s3.Client, s3Bucket string, maxPages int, keep func(string) bool) (objs []listingObject, complete bool, err error) {
 	var token *string
 	for pages := 0; maxPages <= 0 || pages < maxPages; pages++ {
 		out, err := client.ListObjectsV2(ctx, &s3.ListObjectsV2Input{
-			Bucket:            aws.String(bucket),
+			Bucket:            aws.String(s3Bucket),
 			MaxKeys:           aws.Int32(listingWalkPageSize),
 			ContinuationToken: token,
 		})
@@ -968,10 +966,10 @@ func (e *firstError) get() error {
 //
 // theme, already normalized, replaces the pages' theme; nil keeps the one
 // the root page carries, which is how a refresh preserves it.
-func syncListing(ctx context.Context, client *s3.Client, bucket, indexDoc string, mode listingMode, theme *schema.DirectoryListingTheme) (listingResult, error) {
+func syncListing(ctx context.Context, client *s3.Client, s3Bucket, indexDoc string, mode listingMode, theme *schema.DirectoryListingTheme) (listingResult, error) {
 	var res listingResult
 
-	rootState, rootMeta, err := headIndexMeta(ctx, client, bucket, indexDoc)
+	rootState, rootMeta, err := headIndexMeta(ctx, client, s3Bucket, indexDoc)
 	if err != nil {
 		return res, err
 	}
@@ -982,7 +980,7 @@ func syncListing(ctx context.Context, client *s3.Client, bucket, indexDoc string
 		return res, errListingNotEnabled
 	}
 
-	objs, complete, err := walkListingObjects(ctx, client, bucket, listingWalkMaxPages, nil)
+	objs, complete, err := walkListingObjects(ctx, client, s3Bucket, listingWalkMaxPages, nil)
 	if err != nil {
 		return res, err
 	}
@@ -1018,7 +1016,7 @@ func syncListing(ctx context.Context, client *s3.Client, bucket, indexDoc string
 	// neither listed nor deleted this run.
 	runBounded(results, func(c *classified) {
 		var err error
-		c.state, err = headIndex(ctx, client, bucket, c.prefix+indexDoc)
+		c.state, err = headIndex(ctx, client, s3Bucket, c.prefix+indexDoc)
 		errs.add(err)
 	})
 	for _, c := range results {
@@ -1053,7 +1051,7 @@ func syncListing(ctx context.Context, client *s3.Client, bucket, indexDoc string
 		if f.prefix == "" {
 			unlisted = tree.unlisted
 		}
-		body, err := renderListingPage(bucket, tree, f, unlisted, pageTheme)
+		body, err := renderListingPage(s3Bucket, tree, f, unlisted, pageTheme)
 		if err != nil {
 			return false, err
 		}
@@ -1067,7 +1065,7 @@ func syncListing(ctx context.Context, client *s3.Client, bucket, indexDoc string
 			return false, nil
 		}
 		key := f.prefix + indexDoc
-		state, err := headIndex(ctx, client, bucket, key)
+		state, err := headIndex(ctx, client, s3Bucket, key)
 		if err != nil {
 			written.Add(-1)
 			return false, err
@@ -1077,7 +1075,7 @@ func syncListing(ctx context.Context, client *s3.Client, bucket, indexDoc string
 			userPages.Add(1)
 			return false, nil
 		}
-		if err := putListingPage(ctx, client, bucket, key, body, pageMeta); err != nil {
+		if err := putListingPage(ctx, client, s3Bucket, key, body, pageMeta); err != nil {
 			written.Add(-1)
 			return false, err
 		}
@@ -1112,7 +1110,7 @@ func syncListing(ctx context.Context, client *s3.Client, bucket, indexDoc string
 	})
 
 	runBounded(stale, func(key string) {
-		ok, err := deleteListingPage(ctx, client, bucket, key)
+		ok, err := deleteListingPage(ctx, client, s3Bucket, key)
 		errs.add(err)
 		if ok {
 			deleted.Add(1)
@@ -1134,9 +1132,9 @@ func syncListing(ctx context.Context, client *s3.Client, bucket, indexDoc string
 // which is how stray pages are cleaned up after a conflict, and it never
 // touches the bucket's website configuration. The caller must hold the
 // bucket's listing lock.
-func removeListing(ctx context.Context, client *s3.Client, bucket, indexDoc string) (int, error) {
+func removeListing(ctx context.Context, client *s3.Client, s3Bucket, indexDoc string) (int, error) {
 	deleted := 0
-	ok, err := deleteListingPage(ctx, client, bucket, indexDoc)
+	ok, err := deleteListingPage(ctx, client, s3Bucket, indexDoc)
 	if err != nil {
 		return 0, err
 	}
@@ -1145,7 +1143,7 @@ func removeListing(ctx context.Context, client *s3.Client, bucket, indexDoc stri
 	}
 
 	suffix := "/" + indexDoc
-	objs, _, err := walkListingObjects(ctx, client, bucket, 0, func(key string) bool {
+	objs, _, err := walkListingObjects(ctx, client, s3Bucket, 0, func(key string) bool {
 		return strings.HasSuffix(key, suffix)
 	})
 	if err != nil {
@@ -1155,7 +1153,7 @@ func removeListing(ctx context.Context, client *s3.Client, bucket, indexDoc stri
 	var n atomic.Int64
 	errs := &firstError{}
 	runBounded(objs, func(o listingObject) {
-		ok, err := deleteListingPage(ctx, client, bucket, o.key)
+		ok, err := deleteListingPage(ctx, client, s3Bucket, o.key)
 		errs.add(err)
 		if ok {
 			n.Add(1)
@@ -1173,7 +1171,7 @@ type Listing struct{}
 // call it.
 func (l *Listing) GetStatus(w http.ResponseWriter, r *http.Request) {
 	bucket := r.PathValue("bucket")
-	info, err := fetchBucketByAlias(utils.ClusterFrom(r.Context()), bucket)
+	info, err := fetchBucket(utils.ClusterFrom(r.Context()), bucket)
 	if err != nil {
 		utils.ResponseError(w, err)
 		return
@@ -1195,13 +1193,13 @@ func (l *Listing) GetStatus(w http.ResponseWriter, r *http.Request) {
 		utils.ResponseSuccess(w, status)
 		return
 	}
-	client, err := getS3Client(utils.ClusterFrom(r.Context()), bucket)
+	client, s3Bucket, err := getS3Client(utils.ClusterFrom(r.Context()), bucket)
 	if err != nil {
 		status.Reason = err.Error()
 		utils.ResponseSuccess(w, status)
 		return
 	}
-	state, meta, err := headIndexMeta(r.Context(), client, bucket, indexDoc)
+	state, meta, err := headIndexMeta(r.Context(), client, s3Bucket, indexDoc)
 	if err != nil {
 		utils.ResponseError(w, err)
 		return
@@ -1236,9 +1234,16 @@ func (l *Listing) Enable(w http.ResponseWriter, r *http.Request) {
 		theme = &t
 	}
 
-	info, err := fetchBucketByAlias(utils.ClusterFrom(r.Context()), bucket)
+	info, err := fetchBucket(utils.ClusterFrom(r.Context()), bucket)
 	if err != nil {
 		utils.ResponseError(w, err)
+		return
+	}
+	// Listings exist to be served by Garage's website endpoint, which resolves
+	// only global aliases. A bucket opened by ID that has none can be browsed
+	// but not given listings.
+	if len(info.GlobalAliases) == 0 {
+		utils.ResponseErrorStatus(w, errors.New("directory listings need a global alias; add one in the Overview tab"), http.StatusBadRequest)
 		return
 	}
 	if !info.WebsiteAccess {
@@ -1250,7 +1255,7 @@ func (l *Listing) Enable(w http.ResponseWriter, r *http.Request) {
 		utils.ResponseErrorStatus(w, err, http.StatusBadRequest)
 		return
 	}
-	client, err := getS3Client(utils.ClusterFrom(r.Context()), bucket)
+	client, s3Bucket, err := getS3Client(utils.ClusterFrom(r.Context()), bucket)
 	if err != nil {
 		utils.ResponseError(w, err)
 		return
@@ -1268,7 +1273,7 @@ func (l *Listing) Enable(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), listingSyncTimeout)
 	defer cancel()
 
-	res, err := syncListing(ctx, client, bucket, indexDoc, listingCreate, theme)
+	res, err := syncListing(ctx, client, s3Bucket, indexDoc, listingCreate, theme)
 	if errors.Is(err, errListingConflict) {
 		utils.ResponseErrorStatus(w, err, http.StatusConflict)
 		return
@@ -1291,7 +1296,7 @@ func (l *Listing) Enable(w http.ResponseWriter, r *http.Request) {
 // direct object URL keeps working; only folder URLs stop resolving.
 func (l *Listing) Disable(w http.ResponseWriter, r *http.Request) {
 	bucket := r.PathValue("bucket")
-	info, err := fetchBucketByAlias(utils.ClusterFrom(r.Context()), bucket)
+	info, err := fetchBucket(utils.ClusterFrom(r.Context()), bucket)
 	if err != nil {
 		utils.ResponseError(w, err)
 		return
@@ -1301,7 +1306,7 @@ func (l *Listing) Disable(w http.ResponseWriter, r *http.Request) {
 		utils.ResponseErrorStatus(w, err, http.StatusBadRequest)
 		return
 	}
-	client, err := getS3Client(utils.ClusterFrom(r.Context()), bucket)
+	client, s3Bucket, err := getS3Client(utils.ClusterFrom(r.Context()), bucket)
 	if err != nil {
 		utils.ResponseError(w, err)
 		return
@@ -1319,7 +1324,7 @@ func (l *Listing) Disable(w http.ResponseWriter, r *http.Request) {
 	}
 	defer unlock()
 
-	deleted, err := removeListing(ctx, client, bucket, indexDoc)
+	deleted, err := removeListing(ctx, client, s3Bucket, indexDoc)
 	forgetListingSync(info.ID)
 	if err != nil {
 		utils.ResponseError(w, fmt.Errorf("removed %d pages, then: %w", deleted, err))

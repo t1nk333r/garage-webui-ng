@@ -28,7 +28,7 @@ const getInitialPrefixes = (searchParams: URLSearchParams) => {
 };
 
 const BrowseTab = () => {
-  const { bucket, bucketName } = useBucketContext();
+  const { bucket, browseName } = useBucketContext();
   const [searchParams, setSearchParams] = useSearchParams();
   const [prefixHistory, setPrefixHistory] = useState<string[]>(
     getInitialPrefixes(searchParams)
@@ -146,7 +146,7 @@ const BrowseTab = () => {
 
         {selected.size > 0 && (
           <BulkActions
-            bucketName={bucketName}
+            browseName={browseName}
             selected={selected}
             setSelected={setSelected}
           />
@@ -154,7 +154,7 @@ const BrowseTab = () => {
 
         {isSearching ? (
           <SearchResults
-            bucket={bucketName}
+            bucket={browseName}
             prefix={prefix}
             query={debouncedSearch}
             onNavigate={(p) => {

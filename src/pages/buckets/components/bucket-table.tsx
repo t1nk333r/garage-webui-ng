@@ -103,7 +103,6 @@ const BucketTable = ({ items, isLoading, error, onRetry, isFiltered }: Props) =>
           ) : (
             sorted.map((bucket) => {
               const manageUrl = `/buckets/${bucket.id}`;
-              const canBrowse = (bucket.globalAliases?.length ?? 0) > 0;
               const websiteUrl = bucket.websiteAccess
                 ? getBucketWebsiteBaseUrl(bucket.globalAliases?.[0] ?? "", config)
                 : null;
@@ -195,16 +194,14 @@ const BucketTable = ({ items, isLoading, error, onRetry, isFiltered }: Props) =>
                         otherwise let the table squeeze this column until the
                         buttons overflow into the one before. */}
                     <div className="ml-auto flex w-max gap-1">
-                      {canBrowse ? (
-                        <Link
-                          to={`${manageUrl}?tab=browse`}
-                          className="btn btn-ghost btn-sm"
-                          aria-label={`Browse ${bucket.aliases[0]}`}
-                        >
-                          <FolderSearch size={16} />
-                          <span className="hidden md:inline">Browse</span>
-                        </Link>
-                      ) : null}
+                      <Link
+                        to={`${manageUrl}?tab=browse`}
+                        className="btn btn-ghost btn-sm"
+                        aria-label={`Browse ${bucket.aliases[0] ?? bucket.id}`}
+                      >
+                        <FolderSearch size={16} />
+                        <span className="hidden md:inline">Browse</span>
+                      </Link>
                       <Link
                         to={manageUrl}
                         className="btn btn-ghost btn-sm"

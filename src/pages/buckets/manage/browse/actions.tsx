@@ -21,7 +21,7 @@ type Props = {
 
 const Actions = ({ prefix }: Props) => {
   const { canWrite } = useAuth();
-  const { bucketName } = useBucketContext();
+  const { browseName } = useBucketContext();
 
   const onUploadFile = () => {
     const input = document.createElement("input");
@@ -39,7 +39,7 @@ const Actions = ({ prefix }: Props) => {
         return;
       }
 
-      uploadQueue.enqueue(bucketName, prefix, Array.from(files));
+      uploadQueue.enqueue(browseName, prefix, Array.from(files));
     };
 
     input.click();
@@ -73,7 +73,7 @@ type CreateFolderActionProps = {
 
 const CreateFolderAction = ({ prefix }: CreateFolderActionProps) => {
   const { isOpen, onOpen, onClose } = useDisclosure();
-  const { bucketName } = useBucketContext();
+  const { browseName } = useBucketContext();
   const queryClient = useQueryClient();
 
   const form = useForm<CreateFolderSchema>({
@@ -85,10 +85,10 @@ const CreateFolderAction = ({ prefix }: CreateFolderActionProps) => {
     if (isOpen) form.setFocus("name");
   }, [isOpen, form]);
 
-  const createFolder = usePutObject(bucketName, {
+  const createFolder = usePutObject(browseName, {
     onSuccess: () => {
       toast.success("Folder created");
-      queryClient.invalidateQueries({ queryKey: ["browse", bucketName] });
+      queryClient.invalidateQueries({ queryKey: ["browse", browseName] });
       onClose();
       form.reset();
     },

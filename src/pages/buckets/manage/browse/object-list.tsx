@@ -36,7 +36,7 @@ const ObjectList = ({
   selected,
   setSelected,
 }: Props) => {
-  const { bucket, bucketName } = useBucketContext();
+  const { bucket, bucketName, browseName } = useBucketContext();
   const { data: config } = useConfig();
   const {
     data,
@@ -45,7 +45,7 @@ const ObjectList = ({
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
-  } = useBrowseObjects(bucketName, { prefix, limit: 1000 });
+  } = useBrowseObjects(browseName, { prefix, limit: 1000 });
 
   const [sort, setSort] = useState<SortState>(DEFAULT_SORT);
 

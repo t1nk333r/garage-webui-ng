@@ -20,6 +20,7 @@ const mockBucket = vi.hoisted(() => ({
     websiteConfig: null as { indexDocument: string; errorDocument: string } | null,
   },
   bucketName: "my-bucket",
+  browseName: "my-bucket",
 }));
 
 vi.mock("../context", () => ({
