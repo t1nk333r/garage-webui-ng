@@ -39,9 +39,123 @@ const darkPastel = {
   "error-content": "#1e2030",
 };
 
+// Neutral grays with the foreground as the accent (near-black on light); red,
+// green and amber only for statuses. After the monochrome palette of
+// genebit/s3-garagehq-webui, with statuses darkened to pass as text on white.
+const mono = {
+  "color-scheme": "light",
+  primary: "#171717",
+  "primary-content": "#fafafa",
+  secondary: "#525252",
+  "secondary-content": "#ffffff",
+  accent: "#ebebeb",
+  "accent-content": "#171717",
+  neutral: "#262626",
+  "neutral-content": "#fafafa",
+  "base-100": "#ffffff",
+  "base-200": "#fafafa",
+  "base-300": "#e3e3e3",
+  "base-content": "#171717",
+  info: "#404040",
+  "info-content": "#ffffff",
+  success: "#15803d",
+  "success-content": "#ffffff",
+  warning: "#b45309",
+  "warning-content": "#ffffff",
+  error: "#c62828",
+  "error-content": "#ffffff",
+};
+
+// The dark side of Mono: near-white accent on near-black surfaces. After the
+// `.dark` tokens of genebit/s3-garagehq-webui, statuses approximated in hex.
+const darkMono = {
+  "color-scheme": "dark",
+  primary: "#f5f5f5",
+  "primary-content": "#0a0a0a",
+  secondary: "#a3a3a3",
+  "secondary-content": "#0a0a0a",
+  accent: "#292929",
+  "accent-content": "#f5f5f5",
+  neutral: "#262626",
+  "neutral-content": "#f5f5f5",
+  "base-100": "#121212",
+  "base-200": "#0a0a0a",
+  "base-300": "#242424",
+  "base-content": "#f5f5f5",
+  info: "#d4d4d4",
+  "info-content": "#0a0a0a",
+  success: "#4ade80",
+  "success-content": "#0a0a0a",
+  warning: "#facc15",
+  "warning-content": "#0a0a0a",
+  error: "#f87171",
+  "error-content": "#0a0a0a",
+};
+
+// White surfaces with navy ink; navy #0a1f44 is the primary and teal #00b8a9
+// the accent. Colors only, nothing else of the Drivetek brand.
+const drivetek = {
+  "color-scheme": "light",
+  primary: "#0a1f44",
+  "primary-content": "#ffffff",
+  secondary: "#1d3a6e",
+  "secondary-content": "#ffffff",
+  accent: "#00b8a9",
+  "accent-content": "#0a1f44",
+  neutral: "#0a1f44",
+  "neutral-content": "#ffffff",
+  "base-100": "#ffffff",
+  "base-200": "#f3f6fa",
+  "base-300": "#dce3ee",
+  "base-content": "#0a1f44",
+  info: "#1d4ed8",
+  "info-content": "#ffffff",
+  success: "#15803d",
+  "success-content": "#ffffff",
+  warning: "#b45309",
+  "warning-content": "#ffffff",
+  error: "#c62828",
+  "error-content": "#ffffff",
+};
+
+// Navy surfaces (the page background is the brand navy itself) with teal as
+// the primary and accent, from the same two Drivetek colors.
+const darkDrivetek = {
+  "color-scheme": "dark",
+  primary: "#00b8a9",
+  "primary-content": "#0a1f44",
+  secondary: "#93b4f0",
+  "secondary-content": "#0a1f44",
+  accent: "#00b8a9",
+  "accent-content": "#0a1f44",
+  neutral: "#1d3a6e",
+  "neutral-content": "#e6ecf5",
+  "base-100": "#102a57",
+  "base-200": "#0a1f44",
+  "base-300": "#1d3a6e",
+  "base-content": "#e6ecf5",
+  info: "#60a5fa",
+  "info-content": "#0a1f44",
+  success: "#4ade80",
+  "success-content": "#0a1f44",
+  warning: "#fbbf24",
+  "warning-content": "#0a1f44",
+  error: "#f87171",
+  "error-content": "#0a1f44",
+};
+
+// Themes defined here; any other name is a stock daisyUI theme.
+const localThemes = {
+  "dark-pastel": darkPastel,
+  mono,
+  "dark-mono": darkMono,
+  drivetek,
+  "dark-drivetek": darkDrivetek,
+};
+
 const themeConfig = themes.map((name) => ({
   [name]: {
-    ...(name === "dark-pastel" ? darkPastel : colorsOnly(stockThemes[name])),
+    ...(localThemes[name] ?? colorsOnly(stockThemes[name])),
     ...pastelShape,
   },
 }));
