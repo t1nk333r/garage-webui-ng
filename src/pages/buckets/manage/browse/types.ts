@@ -41,9 +41,9 @@ export type UploadStatus = "queued" | "uploading" | "done" | "error" | "canceled
 export type UploadItem = {
   /** Stable identity for React keys and cancel lookups. */
   id: string;
-  /** Full object key, i.e. prefix + file name. */
+  /** Full object key, i.e. prefix + path. */
   key: string;
-  /** Display name — the file name without the prefix. */
+  /** Display name: the path relative to the prefix (the file name for a plain file). */
   name: string;
   bucket: string;
   size: number;

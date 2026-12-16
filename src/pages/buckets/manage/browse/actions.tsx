@@ -39,7 +39,7 @@ const Actions = ({ prefix }: Props) => {
         return;
       }
 
-      uploadQueue.enqueue(browseName, prefix, Array.from(files));
+      uploadQueue.enqueueFiles(browseName, prefix, Array.from(files));
     };
 
     input.click();

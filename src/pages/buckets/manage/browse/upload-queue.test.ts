@@ -336,7 +336,7 @@ describe("uploadQueue", () => {
 
   it("starts at most MAX_CONCURRENT_UPLOADS at once", () => {
     const files = Array.from({ length: 5 }, (_, i) => makeFile(`f${i}.txt`));
-    uploadQueue.enqueue("bucket", "prefix/", files);
+    uploadQueue.enqueueFiles("bucket", "prefix/", files);
 
     const items = uploadQueue.getState().items;
     const uploading = items.filter((i) => i.status === "uploading");
@@ -347,9 +347,24 @@ describe("uploadQueue", () => {
     expect(instances).toHaveLength(MAX_CONCURRENT_UPLOADS);
   });
 
+  it("enqueue keys each entry by prefix + path and shows the path as its name", () => {
+    uploadQueue.enqueue("bucket", "docs/", [
+      { file: makeFile("a.jpg"), path: "album/2026/a.jpg" },
+      { file: makeFile("b.txt"), path: "b.txt" },
+    ]);
+
+    const items = uploadQueue.getState().items;
+    expect(items.map((i) => i.key)).toEqual([
+      "docs/album/2026/a.jpg",
+      "docs/b.txt",
+    ]);
+    expect(items.map((i) => i.name)).toEqual(["album/2026/a.jpg", "b.txt"]);
+    expect(instances[0].url).toContain("/browse/bucket/docs/album/2026/a.jpg");
+  });
+
   it("completing one starts the next", () => {
     const files = Array.from({ length: 5 }, (_, i) => makeFile(`f${i}.txt`));
-    uploadQueue.enqueue("bucket", "prefix/", files);
+    uploadQueue.enqueueFiles("bucket", "prefix/", files);
 
     instances[0].status = 200;
     instances[0].responseText = "";
@@ -365,7 +380,7 @@ describe("uploadQueue", () => {
 
   it("cancel on an in-flight item aborts it, marks it canceled, and a late onload does not resurrect it", () => {
     const files = [makeFile("f0.txt")];
-    uploadQueue.enqueue("bucket", "prefix/", files);
+    uploadQueue.enqueueFiles("bucket", "prefix/", files);
 
     const id = uploadQueue.getState().items[0].id;
     const xhr = instances[0];
@@ -386,7 +401,7 @@ describe("uploadQueue", () => {
 
   it("a failed upload does not stall the queue", () => {
     const files = Array.from({ length: 5 }, (_, i) => makeFile(`f${i}.txt`));
-    uploadQueue.enqueue("bucket", "prefix/", files);
+    uploadQueue.enqueueFiles("bucket", "prefix/", files);
 
     instances[0].status = 500;
     instances[0].responseText = "boom";
@@ -401,7 +416,7 @@ describe("uploadQueue", () => {
   });
 
   it("a failed item keeps its File — retry resends it via a new transport", () => {
-    uploadQueue.enqueue("bucket", "prefix/", [makeFile("f0.txt")]);
+    uploadQueue.enqueueFiles("bucket", "prefix/", [makeFile("f0.txt")]);
     const id = uploadQueue.getState().items[0].id;
 
     instances[0].status = 500;
@@ -423,7 +438,7 @@ describe("uploadQueue", () => {
   });
 
   it("retry does not create a second row", () => {
-    uploadQueue.enqueue("bucket", "prefix/", [makeFile("f0.txt")]);
+    uploadQueue.enqueueFiles("bucket", "prefix/", [makeFile("f0.txt")]);
     const id = uploadQueue.getState().items[0].id;
 
     instances[0].status = 500;
@@ -438,7 +453,7 @@ describe("uploadQueue", () => {
   });
 
   it("retry no-ops on a non-error item", () => {
-    uploadQueue.enqueue("bucket", "prefix/", [makeFile("f0.txt")]);
+    uploadQueue.enqueueFiles("bucket", "prefix/", [makeFile("f0.txt")]);
     const id = uploadQueue.getState().items[0].id;
     expect(uploadQueue.getState().items[0].status).toBe("uploading");
 
@@ -450,7 +465,7 @@ describe("uploadQueue", () => {
 
   it("clearFinished removes only terminal rows, leaving active ones", () => {
     const files = [makeFile("f0.txt"), makeFile("f1.txt"), makeFile("f2.txt")];
-    uploadQueue.enqueue("bucket", "prefix/", files);
+    uploadQueue.enqueueFiles("bucket", "prefix/", files);
     const ids = uploadQueue.getState().items.map((i) => i.id);
 
     instances[0].status = 200;
@@ -471,8 +486,8 @@ describe("uploadQueue", () => {
   });
 
   it("the completion signal names the bucket that actually finished", () => {
-    uploadQueue.enqueue("bucket-a", "p/", [makeFile("a.txt")]);
-    uploadQueue.enqueue("bucket-b", "p/", [makeFile("b.txt")]);
+    uploadQueue.enqueueFiles("bucket-a", "p/", [makeFile("a.txt")]);
+    uploadQueue.enqueueFiles("bucket-b", "p/", [makeFile("b.txt")]);
 
     // Both start immediately — well under MAX_CONCURRENT_UPLOADS.
     instances[1].status = 200;
@@ -486,7 +501,7 @@ describe("uploadQueue", () => {
 
   it("toggleCollapsed changes only collapsed — handles and pendingFiles stay intact", () => {
     const files = [makeFile("f0.txt"), makeFile("f1.txt")];
-    uploadQueue.enqueue("bucket", "prefix/", files);
+    uploadQueue.enqueueFiles("bucket", "prefix/", files);
     const [id0, id1] = uploadQueue.getState().items.map((i) => i.id);
     const itemsBefore = uploadQueue.getState().items;
 
