@@ -2281,6 +2281,193 @@ func TestGetOneObject(t *testing.T) {
 			}
 		}
 	})
+
+	// Plan 064: byte ranges. The hook records the Range header it saw and,
+	// when there is one, answers the way Garage does: 206 with Content-Range
+	// and the first two bytes.
+	const rangeBody = "0123456789"
+	rangeHook := func(seen *[]string) func(w http.ResponseWriter, r *http.Request, key string) bool {
+		return func(w http.ResponseWriter, r *http.Request, key string) bool {
+			rng := r.Header.Get("Range")
+			*seen = append(*seen, rng)
+			w.Header().Set("Content-Type", "video/mp4")
+			if rng == "" {
+				w.Header().Set("Content-Length", strconv.Itoa(len(rangeBody)))
+				w.WriteHeader(http.StatusOK)
+				_, _ = io.WriteString(w, rangeBody)
+				return true
+			}
+			w.Header().Set("Content-Range", "bytes 0-1/"+strconv.Itoa(len(rangeBody)))
+			w.Header().Set("Content-Length", "2")
+			w.WriteHeader(http.StatusPartialContent)
+			_, _ = io.WriteString(w, rangeBody[:2])
+			return true
+		}
+	}
+	getRanged := func(t *testing.T, f *s3Fixture, query url.Values, headers map[string]string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := newGetOneObjectRequest(f.bucket, "clip.mp4", query)
+		for k, v := range headers {
+			req.Header.Set(k, v)
+		}
+		rec := httptest.NewRecorder()
+		(&Browse{}).GetOneObject(rec, req)
+		return rec
+	}
+
+	t.Run("view=1 with a single Range is served as 206 with every header policy intact", func(t *testing.T) {
+		f := newS3Fixture(t, "getone-range-206-bucket")
+		var seen []string
+		f.onGetObject = rangeHook(&seen)
+
+		rec := getRanged(t, f, url.Values{"view": {"1"}}, map[string]string{"Range": "bytes=0-1"})
+
+		if rec.Code != http.StatusPartialContent {
+			t.Fatalf("status = %d, want 206, body=%s", rec.Code, rec.Body.String())
+		}
+		if rec.Body.String() != "01" {
+			t.Errorf("body = %q, want %q", rec.Body.String(), "01")
+		}
+		want := map[string]string{
+			"Content-Range":           "bytes 0-1/10",
+			"Content-Length":          "2",
+			"Accept-Ranges":           "bytes",
+			"X-Content-Type-Options":  "nosniff",
+			"X-Frame-Options":         "SAMEORIGIN",
+			"Content-Security-Policy": "sandbox; frame-ancestors 'self'",
+			"Content-Type":            "video/mp4",
+		}
+		for k, v := range want {
+			if got := rec.Header().Get(k); got != v {
+				t.Errorf("%s = %q, want %q", k, got, v)
+			}
+		}
+		if len(seen) != 1 || seen[0] != "bytes=0-1" {
+			t.Errorf("S3 saw Range %q, want exactly [bytes=0-1]", seen)
+		}
+	})
+
+	t.Run("view=1 without Range is 200 with the whole body and Accept-Ranges", func(t *testing.T) {
+		f := newS3Fixture(t, "getone-range-none-bucket")
+		var seen []string
+		f.onGetObject = rangeHook(&seen)
+
+		rec := getRanged(t, f, url.Values{"view": {"1"}}, nil)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200, body=%s", rec.Code, rec.Body.String())
+		}
+		if rec.Body.String() != rangeBody {
+			t.Errorf("body = %q, want %q", rec.Body.String(), rangeBody)
+		}
+		if got := rec.Header().Get("Accept-Ranges"); got != "bytes" {
+			t.Errorf("Accept-Ranges = %q, want bytes", got)
+		}
+		if got := rec.Header().Get("Content-Range"); got != "" {
+			t.Errorf("Content-Range = %q, want none on a 200", got)
+		}
+		if len(seen) != 1 || seen[0] != "" {
+			t.Errorf("S3 saw Range %q, want none", seen)
+		}
+	})
+
+	t.Run("view=1 with several ranges ignores Range and serves the whole object", func(t *testing.T) {
+		f := newS3Fixture(t, "getone-range-multi-bucket")
+		var seen []string
+		f.onGetObject = rangeHook(&seen)
+
+		rec := getRanged(t, f, url.Values{"view": {"1"}}, map[string]string{"Range": "bytes=0-1,4-5"})
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200, body=%s", rec.Code, rec.Body.String())
+		}
+		if rec.Body.String() != rangeBody {
+			t.Errorf("body = %q, want %q", rec.Body.String(), rangeBody)
+		}
+		if len(seen) != 1 || seen[0] != "" {
+			t.Errorf("S3 saw Range %q, want none", seen)
+		}
+	})
+
+	t.Run("view=1 with Range and If-Range serves the whole object", func(t *testing.T) {
+		f := newS3Fixture(t, "getone-range-ifrange-bucket")
+		var seen []string
+		f.onGetObject = rangeHook(&seen)
+
+		rec := getRanged(t, f, url.Values{"view": {"1"}}, map[string]string{"Range": "bytes=0-1", "If-Range": `"x"`})
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200, body=%s", rec.Code, rec.Body.String())
+		}
+		if rec.Body.String() != rangeBody {
+			t.Errorf("body = %q, want %q", rec.Body.String(), rangeBody)
+		}
+		if len(seen) != 1 || seen[0] != "" {
+			t.Errorf("S3 saw Range %q, want none", seen)
+		}
+	})
+
+	t.Run("a range past the end is a 416", func(t *testing.T) {
+		f := newS3Fixture(t, "getone-range-416-bucket")
+		f.onGetObject = func(w http.ResponseWriter, r *http.Request, key string) bool {
+			f.writeS3Error(w, http.StatusRequestedRangeNotSatisfiable, "InvalidRange", "The requested range is not satisfiable", key)
+			return true
+		}
+
+		rec := getRanged(t, f, url.Values{"view": {"1"}}, map[string]string{"Range": "bytes=500-"})
+
+		if rec.Code != http.StatusRequestedRangeNotSatisfiable {
+			t.Errorf("status = %d, want 416, body=%s", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("dl=1 with a Range is 206 and stays an attachment", func(t *testing.T) {
+		f := newS3Fixture(t, "getone-range-dl-bucket")
+		var seen []string
+		f.onGetObject = rangeHook(&seen)
+
+		rec := getRanged(t, f, url.Values{"dl": {"1"}}, map[string]string{"Range": "bytes=0-1"})
+
+		if rec.Code != http.StatusPartialContent {
+			t.Fatalf("status = %d, want 206, body=%s", rec.Code, rec.Body.String())
+		}
+		if cd := rec.Header().Get("Content-Disposition"); !strings.Contains(cd, "attachment") {
+			t.Errorf("Content-Disposition = %q, want it to contain attachment", cd)
+		}
+	})
+}
+
+func TestSingleByteRange(t *testing.T) {
+	cases := []struct {
+		name    string
+		headers map[string]string
+		want    string
+	}{
+		{"no header", nil, ""},
+		{"closed range", map[string]string{"Range": "bytes=0-1"}, "bytes=0-1"},
+		{"open-ended range", map[string]string{"Range": "bytes=100-"}, "bytes=100-"},
+		{"suffix range", map[string]string{"Range": "bytes=-500"}, "bytes=-500"},
+		{"several ranges", map[string]string{"Range": "bytes=0-1,5-6"}, ""},
+		{"another unit", map[string]string{"Range": "items=0-1"}, ""},
+		{"end before start", map[string]string{"Range": "bytes=5-1"}, ""},
+		{"not numbers", map[string]string{"Range": "bytes=abc"}, ""},
+		{"no dash", map[string]string{"Range": "bytes=5"}, ""},
+		{"bare dash", map[string]string{"Range": "bytes=-"}, ""},
+		{"signed number", map[string]string{"Range": "bytes=+1-2"}, ""},
+		{"If-Range disables the range", map[string]string{"Range": "bytes=0-1", "If-Range": `"etag"`}, ""},
+		{"overflowing number", map[string]string{"Range": "bytes=99999999999999999999999-"}, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := http.Header{}
+			for k, v := range tc.headers {
+				h.Set(k, v)
+			}
+			if got := singleByteRange(h); got != tc.want {
+				t.Errorf("singleByteRange = %q, want %q", got, tc.want)
+			}
+		})
+	}
 }
 
 func newPutObjectRequest(t *testing.T, bucket, key string, content []byte) *http.Request {
