@@ -4,6 +4,7 @@ import { apiUrl, csrfHeader, encodeObjectPath } from "@/lib/api";
 import { getPublicAccess } from "@/lib/website";
 import type { Config } from "@/types/garage";
 import { UploadItem } from "./types";
+import type { UploadEntry } from "./upload-paths";
 
 /**
  * Resolves the Content-Type an upload should be sent with.
@@ -289,14 +290,19 @@ const pump = () => {
   }
 };
 
-const enqueue = (bucket: string, prefix: string, files: File[]) => {
-  const newItems: UploadItem[] = files.map((file) => {
+/**
+ * Queues files for upload. Each entry's `path` is relative to `prefix`, so a
+ * file from a folder keeps its place: the key is `prefix + path`, and the
+ * card shows the path so the user sees where every file goes.
+ */
+const enqueue = (bucket: string, prefix: string, entries: UploadEntry[]) => {
+  const newItems: UploadItem[] = entries.map(({ file, path }) => {
     const id = nextId();
     pendingFiles.set(id, file);
     return {
       id,
-      key: prefix + file.name,
-      name: file.name,
+      key: prefix + path,
+      name: path,
       bucket,
       size: file.size,
       loaded: 0,
@@ -307,6 +313,14 @@ const enqueue = (bucket: string, prefix: string, files: File[]) => {
   store.setState((state) => ({ items: [...state.items, ...newItems] }));
   pump();
 };
+
+/** Plain files, each uploaded straight into `prefix` under its own name. */
+const enqueueFiles = (bucket: string, prefix: string, files: File[]) =>
+  enqueue(
+    bucket,
+    prefix,
+    files.map((file) => ({ file, path: file.name }))
+  );
 
 const cancel = (id: string) => {
   handles.get(id)?.abort();
@@ -381,6 +395,7 @@ const toggleCollapsed = () => {
 const uploadQueue = {
   ...store,
   enqueue,
+  enqueueFiles,
   cancel,
   retry,
   dismiss,

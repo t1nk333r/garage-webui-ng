@@ -29,7 +29,7 @@ Point it at a running Garage node to manage cluster health, buckets, objects, ac
 
 - **Dashboard.** Shows cluster health, node and partition status, storage use per bucket as a chart and a ranked list, and recently created buckets. A Cluster activity panel reads S3 requests, errors and block I/O from Garage's Prometheus endpoint and charts how much each changed between polls while the page is open.
 - **Buckets.** Create, inspect and configure buckets: global and local aliases, quotas, and static website hosting. The UI shows the website's public URL ready to copy, and can generate a directory listing that it keeps up to date. Lifecycle rules delete objects after a number of days or on a date, and abort unfinished multipart uploads, without hand-written XML (they need an access key with the Owner permission on the bucket). CORS rules let web apps on other sites upload to or read from a bucket straight from the browser, with presets for the common cases (same Owner key requirement).
-- **Object browser.** Browse prefixes, upload and download objects, create folders, delete many objects at once, and abort unfinished multipart uploads.
+- **Object browser.** Browse prefixes, upload and download objects, upload whole folders by picking or dragging them in (up to 1000 files at a time, structure kept), create folders, delete many objects at once, and abort unfinished multipart uploads.
 - **Sharing.** One dialog creates an expiring presigned link for a private object, or shows an object's public website URL.
 - **Several clusters.** One instance can manage more than one Garage cluster. Administrators add them in Settings → Clusters, which tests the connection before saving, or list them in a file. A switcher at the top of the sidebar picks the cluster every page works on; see [Several clusters](#several-clusters).
 - **Operations.** One page for cluster maintenance, on every node or one. It shows what Garage's background workers are doing and lists data blocks a node could not fetch. You can retry those blocks, see which objects use them, or purge them as a last resort, which deletes those objects after a typed confirmation. It also runs repairs, controls scrub, takes metadata snapshots and changes the resync and scrub tuning. Viewers see everything read-only.
@@ -290,7 +290,7 @@ With more than one cluster, the sidebar shows a switcher. Each browser remembers
 
 ### Importing and exporting
 
-- **Upload.** Open a bucket, go to Browse, and use the upload button at the top right of the toolbar to add objects, or the new folder button to create a prefix.
+- **Upload.** Open a bucket, go to Browse, and use the upload buttons at the top right of the toolbar to add files or a whole folder, or drag files and folders onto the list. The new folder button creates a prefix.
 - **Download and share.** Use a row's download action, or Share in the row menu. Share creates a presigned link that expires after 15 minutes to 7 days, or copies the object's public website URL when website hosting is on.
 - **Bulk delete.** Select several objects to delete them in one request.
 

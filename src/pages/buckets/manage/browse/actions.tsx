@@ -1,4 +1,4 @@
-import { FolderPlus, UploadIcon } from "lucide-react";
+import { FolderPlus, FolderUp, UploadIcon } from "lucide-react";
 import Button from "@/components/ui/button";
 import { usePutObject } from "./hooks";
 import { toast } from "sonner";
@@ -13,7 +13,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { InputField } from "@/components/ui/input";
 import { useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
-import uploadQueue from "./upload-queue";
+import { queuePreparedUploads } from "./queue-uploads";
+import { entriesFromFileList } from "./upload-paths";
 
 type Props = {
   prefix: string;
@@ -23,10 +24,16 @@ const Actions = ({ prefix }: Props) => {
   const { canWrite } = useAuth();
   const { browseName } = useBucketContext();
 
-  const onUploadFile = () => {
+  // One picker for both buttons: `directory` makes the dialog choose a
+  // folder, and every file then carries its path inside it.
+  const pick = (directory: boolean) => {
     const input = document.createElement("input");
     input.type = "file";
-    input.multiple = true;
+    if (directory) {
+      input.webkitdirectory = true;
+    } else {
+      input.multiple = true;
+    }
 
     input.onchange = (e) => {
       const files = (e.target as HTMLInputElement).files;
@@ -34,12 +41,12 @@ const Actions = ({ prefix }: Props) => {
         return;
       }
 
-      if (files.length > 20) {
-        toast.error("You can upload at most 20 files at a time");
-        return;
-      }
-
-      uploadQueue.enqueue(browseName, prefix, Array.from(files));
+      queuePreparedUploads(
+        browseName,
+        prefix,
+        entriesFromFileList(files),
+        files.length
+      );
     };
 
     input.click();
@@ -60,7 +67,13 @@ const Actions = ({ prefix }: Props) => {
         icon={UploadIcon}
         color="ghost"
         title="Upload files"
-        onClick={onUploadFile}
+        onClick={() => pick(false)}
+      />
+      <Button
+        icon={FolderUp}
+        color="ghost"
+        title="Upload folder"
+        onClick={() => pick(true)}
       />
       {/* <Button icon={EllipsisVertical} color="ghost" /> */}
     </>
