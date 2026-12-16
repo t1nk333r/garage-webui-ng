@@ -43,9 +43,9 @@ describe("AppearanceTab", () => {
   it("switches theme", async () => {
     render(<AppearanceTab />);
 
-    await userEvent.setup().click(screen.getByRole("radio", { name: /^nord/i }));
+    await userEvent.setup().click(screen.getByRole("radio", { name: /^mono/i }));
 
-    expect(appStore.getState().theme).toBe("nord");
+    expect(appStore.getState().theme).toBe("mono");
   });
 
   it("marks the current design as checked", () => {
@@ -63,7 +63,7 @@ describe("AppearanceTab", () => {
   });
 
   it("switches back to the original design and keeps the theme", async () => {
-    appStore.setState({ theme: "nord" });
+    appStore.setState({ theme: "mono" });
     render(<AppearanceTab />);
     const designs = screen.getByRole("radiogroup", { name: "Design" });
 
@@ -71,6 +71,6 @@ describe("AppearanceTab", () => {
       .setup()
       .click(within(designs).getByRole("radio", { name: /^original/i }));
 
-    expect(appStore.getState()).toMatchObject({ design: "original", theme: "nord" });
+    expect(appStore.getState()).toMatchObject({ design: "original", theme: "mono" });
   });
 });

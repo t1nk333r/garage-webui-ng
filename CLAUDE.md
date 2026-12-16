@@ -125,12 +125,16 @@ out here, so an agent working nearby doesn't fly blind:
   exception to shared pages: each picks its markup by design, the refined
   pair drawn on `RefinedAuthShell` (`src/components/refined/refined-auth-shell.tsx`)
   and the original keeping its card. The theme also lives in `appStore`
-  (`src/stores/app-store.ts`, persisted per browser). Themes are
-  daisyUI's plus the local default `dark-pastel`, all built in
-  `tailwind.config.js` with
-  pastel's shape tokens; a new dark theme must also join `darkThemes`
-  (`src/app/themes.ts`) or charts use the light palette. The persisted store is
-  versioned — change its shape through `migrateAppState`, never in place.
+  (`src/stores/app-store.ts`, persisted per browser). There are six themes,
+  three palettes in light and dark (Pastel, Mono, Drivetek), all defined in
+  `tailwind.config.js` with pastel's shape tokens. Each meets the contrast
+  rules written at the top of `src/app/themes.ts` (text and muted text 4.5:1,
+  status colors as text 4.5:1, primary 3:1); check a new one against them. A
+  new dark theme must also join `darkThemes` or charts use the light palette.
+  Nine stock daisyUI themes were retired in 4.4; `retiredThemes` maps each to
+  its nearest kept theme, and `migrateAppState` applies it. The persisted
+  store is versioned — change its shape through `migrateAppState`, never in
+  place.
 - **Installable app (PWA).** `public/site.webmanifest` is static, and
   every URL in it is relative, so it resolves against wherever the manifest
   is served and needs no `BASE_PATH` rewriting. It deliberately has no `id`:

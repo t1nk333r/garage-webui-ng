@@ -42,6 +42,25 @@ const darkPastel = {
 // Neutral grays with the foreground as the accent (near-black on light); red,
 // green and amber only for statuses. After the monochrome palette of
 // genebit/s3-garagehq-webui, with statuses darkened to pass as text on white.
+// daisyUI's stock Pastel keeps its fills, but its primary and status colors
+// are too pale to read on white. Each is darkened in OKLCH at its own hue
+// until it passes: primary 3:1 (icons, focus outlines, chart lines), the
+// status colors 4.5:1 as text. Warning moves from yellow to amber, which
+// stays readable.
+const pastel = {
+  ...colorsOnly(stockThemes.pastel),
+  primary: "#a286ac",
+  "primary-content": "#161616",
+  info: "#077cb0",
+  "info-content": "#ffffff",
+  success: "#038656",
+  "success-content": "#ffffff",
+  warning: "#b06100",
+  "warning-content": "#ffffff",
+  error: "#db3344",
+  "error-content": "#ffffff",
+};
+
 const mono = {
   "color-scheme": "light",
   primary: "#171717",
@@ -107,7 +126,9 @@ const drivetek = {
   "base-100": "#ffffff",
   "base-200": "#f3f6fa",
   "base-300": "#dce3ee",
-  "base-content": "#0a1f44",
+  // A shade darker than the brand navy (#0a1f44, still the primary), so that
+  // muted text, base-content at 60%, reaches 4.5:1 on white.
+  "base-content": "#081a3a",
   info: "#1d4ed8",
   "info-content": "#ffffff",
   success: "#15803d",
@@ -144,9 +165,10 @@ const darkDrivetek = {
   "error-content": "#0a1f44",
 };
 
-// Themes defined here; any other name is a stock daisyUI theme.
+// Every offered theme is defined here.
 const localThemes = {
   "dark-pastel": darkPastel,
+  pastel,
   mono,
   "dark-mono": darkMono,
   drivetek,
@@ -155,7 +177,7 @@ const localThemes = {
 
 const themeConfig = themes.map((name) => ({
   [name]: {
-    ...(localThemes[name] ?? colorsOnly(stockThemes[name])),
+    ...localThemes[name],
     ...pastelShape,
   },
 }));
