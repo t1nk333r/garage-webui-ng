@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 import { ComponentPropsWithoutRef, forwardRef } from "react";
-import BaseSelect from "react-select";
+import BaseSelect, { GroupBase, SelectInstance } from "react-select";
 import Creatable from "react-select/creatable";
 
 type Props = ComponentPropsWithoutRef<typeof BaseSelect> & {
@@ -8,7 +8,10 @@ type Props = ComponentPropsWithoutRef<typeof BaseSelect> & {
   onCreateOption?: (inputValue: string) => void;
 };
 
-const Select = forwardRef<any, Props>(({ creatable, ...props }, ref) => {
+const Select = forwardRef<
+  SelectInstance<unknown, boolean, GroupBase<unknown>>,
+  Props
+>(({ creatable, ...props }, ref) => {
   const Comp = creatable ? Creatable : BaseSelect;
 
   return (

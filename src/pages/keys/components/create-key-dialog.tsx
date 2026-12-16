@@ -26,7 +26,7 @@ const CreateKeyDialog = () => {
 
   useEffect(() => {
     if (isOpen) form.setFocus("name");
-  }, [isOpen]);
+  }, [isOpen, form]);
 
   const createKey = useCreateKey({
     onSuccess: () => {

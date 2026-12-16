@@ -11,6 +11,7 @@ import {
   DirectoryListingSync,
   DirectoryListingTheme,
   Permissions,
+  Quotas,
 } from "../types";
 import { handleError } from "@/lib/utils";
 
@@ -27,7 +28,11 @@ export const useMultipartUploads = (bucketName: string) => {
 
 export const useAbortMultipart = (
   bucketName: string,
-  options?: MutationOptions<any, Error, { key: string; uploadId: string } | { all: true }>
+  options?: MutationOptions<
+    unknown,
+    Error,
+    { key: string; uploadId: string } | { all: true }
+  >
 ) => {
   return useMutation({
     mutationFn: (v) =>
@@ -46,13 +51,23 @@ export const useBucket = (id?: string | null) => {
   });
 };
 
+/** The UpdateBucket body: each part is optional and left alone if absent. */
+export type UpdateBucketBody = {
+  websiteAccess?: {
+    enabled: boolean;
+    indexDocument?: string | null;
+    errorDocument?: string | null;
+  };
+  quotas?: Partial<Quotas>;
+};
+
 export const useUpdateBucket = (
   id?: string | null,
-  options?: UseMutationOptions<any, Error, any>
+  options?: UseMutationOptions<Bucket, Error, UpdateBucketBody>
 ) => {
   return useMutation({
-    mutationFn: (values: any) => {
-      return api.post<any>("/v2/UpdateBucket", {
+    mutationFn: (values: UpdateBucketBody) => {
+      return api.post<Bucket>("/v2/UpdateBucket", {
         params: { id },
         body: values,
       });
@@ -157,11 +172,11 @@ export const useDisableDirectoryListing = (
 
 export const useAddAlias = (
   bucketId?: string | null,
-  options?: UseMutationOptions<any, Error, string>
+  options?: UseMutationOptions<Bucket, Error, string>
 ) => {
   return useMutation({
     mutationFn: (alias: string) => {
-      return api.post("/v2/AddBucketAlias", {
+      return api.post<Bucket>("/v2/AddBucketAlias", {
         body: { bucketId, globalAlias: alias },
       });
     },
@@ -171,11 +186,11 @@ export const useAddAlias = (
 
 export const useRemoveAlias = (
   bucketId?: string | null,
-  options?: UseMutationOptions<any, Error, string>
+  options?: UseMutationOptions<Bucket, Error, string>
 ) => {
   return useMutation({
     mutationFn: (alias: string) => {
-      return api.post("/v2/RemoveBucketAlias", {
+      return api.post<Bucket>("/v2/RemoveBucketAlias", {
         body: { bucketId, globalAlias: alias },
       });
     },
@@ -186,7 +201,7 @@ export const useRemoveAlias = (
 export const useAllowKey = (
   bucketId?: string | null,
   options?: MutationOptions<
-    any,
+    Bucket[],
     Error,
     { keyId: string; permissions: Permissions }[]
   >
@@ -194,7 +209,7 @@ export const useAllowKey = (
   return useMutation({
     mutationFn: async (payload) => {
       const promises = payload.map(async (key) => {
-        return api.post("/v2/AllowBucketKey", {
+        return api.post<Bucket>("/v2/AllowBucketKey", {
           body: {
             bucketId,
             accessKeyId: key.keyId,
@@ -212,14 +227,14 @@ export const useAllowKey = (
 export const useDenyKey = (
   bucketId?: string | null,
   options?: MutationOptions<
-    any,
+    Bucket,
     Error,
     { keyId: string; permissions: Permissions }
   >
 ) => {
   return useMutation({
     mutationFn: (payload) => {
-      return api.post("/v2/DenyBucketKey", {
+      return api.post<Bucket>("/v2/DenyBucketKey", {
         body: {
           bucketId,
           accessKeyId: payload.keyId,
@@ -232,7 +247,7 @@ export const useDenyKey = (
 };
 
 export const useRemoveBucket = (
-  options?: MutationOptions<any, Error, string>
+  options?: MutationOptions<unknown, Error, string>
 ) => {
   return useMutation({
     mutationFn: (id) => api.post("/v2/DeleteBucket", { params: { id } }),

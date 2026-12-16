@@ -26,7 +26,7 @@ Frontend:
 - `pnpm run build` — `tsc -b && vite build` → `dist/`
 - `pnpm run typecheck` — `tsc -b` (both tsconfigs are `noEmit`)
 - `pnpm run test` — Vitest (jsdom). Single file/pattern: `pnpm exec vitest run <pattern>`; watch: `pnpm run test:watch`
-- `pnpm run lint` — ESLint. **Expected to be red**: `main` carries a large pre-existing backlog (~55 problems, mostly `@typescript-eslint/no-explicit-any`), and CI runs lint `continue-on-error`. Make *new* code lint clean; do not try to clear the backlog as a side task.
+- `pnpm run lint` — ESLint, with `--max-warnings 0`. `main` is lint clean and CI's lint step is blocking, so a warning fails the build. Fix the code rather than adding an `eslint-disable`; the one in `browse-tab.tsx` explains why it is there, and a new one needs the same.
 
 Backend (`cd backend`):
 - `go build ./...` — dev build (uses the non-`prod` UI stub; frontend not embedded)

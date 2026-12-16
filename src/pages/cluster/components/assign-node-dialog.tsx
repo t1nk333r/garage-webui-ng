@@ -65,7 +65,7 @@ const AssignNodeDialog = () => {
         isGateway,
       });
     }
-  }, [data]);
+  }, [data, form]);
 
   const zoneList = useMemo(() => {
     const nodes = cluster?.nodes || cluster?.knownNodes || [];
@@ -154,7 +154,11 @@ const AssignNodeDialog = () => {
                     : null
                 }
                 options={zoneList}
-                onChange={({ value }: any) => field.onChange(value)}
+                onChange={(option) =>
+                  field.onChange(
+                    (option as { value: string } | null)?.value ?? ""
+                  )
+                }
               />
             )}
           />
@@ -167,7 +171,9 @@ const AssignNodeDialog = () => {
                 name="isGateway"
                 render={({ field }) => (
                   <Checkbox
-                    {...(field as any)}
+                    name={field.name}
+                    ref={field.ref}
+                    onBlur={field.onBlur}
                     checked={field.value}
                     onChange={(e) => field.onChange(e.target.checked)}
                     className="mr-2"
@@ -183,13 +189,28 @@ const AssignNodeDialog = () => {
               <FormControl
                 form={form}
                 name="capacity"
-                render={(field) => <Input type="number" {...(field as any)} />}
+                render={(field) => (
+                  <Input
+                    type="number"
+                    name={field.name}
+                    ref={field.ref}
+                    onBlur={field.onBlur}
+                    onChange={field.onChange}
+                    value={String(field.value ?? "")}
+                  />
+                )}
               />
               <FormControl
                 form={form}
                 name="capacityUnit"
                 render={(field) => (
-                  <Select {...(field as any)}>
+                  <Select
+                    name={field.name}
+                    ref={field.ref}
+                    onBlur={field.onBlur}
+                    onChange={field.onChange}
+                    value={String(field.value ?? "")}
+                  >
                     <option value="">Select unit</option>
 
                     {capacityUnits.map((unit) => (

@@ -44,7 +44,7 @@ const QuotaSection = () => {
 
     const { unsubscribe } = form.watch((values) => onChange(values));
     return unsubscribe;
-  }, [data]);
+  }, [data, form, onChange]);
 
   return (
     <div className="mt-8">

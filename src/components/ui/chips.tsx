@@ -19,7 +19,7 @@ const Chips = forwardRef<HTMLDivElement, Props>(
           "inline-flex flex-row items-center h-8 px-4 rounded-full text-sm border border-primary/80 text-base-content cursor-default",
           className
         )}
-        {...(props as any)}
+        {...(props as React.HTMLAttributes<HTMLElement>)}
       >
         {children}
         {onRemove ? (

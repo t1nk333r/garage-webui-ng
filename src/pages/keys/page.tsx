@@ -3,6 +3,7 @@ import Page from "@/context/page-context";
 import { Copy, Eye, Trash } from "lucide-react";
 import { Card, Input, Table } from "react-daisyui";
 import { useKeys, useRemoveKey } from "./hooks";
+import { KeyInfo } from "./types";
 import CreateKeyDialog from "./components/create-key-dialog";
 import { toast } from "sonner";
 import { copyToClipboard, handleError } from "@/lib/utils";
@@ -26,13 +27,14 @@ const KeysPage = () => {
 
   const fetchSecretKey = useCallback(async (id: string) => {
     try {
-      const result = await api.get("/v2/GetKeyInfo", {
+      const result = await api.get<KeyInfo>("/v2/GetKeyInfo", {
         params: { id, showSecretKey: "true" },
       });
-      if (!result?.secretAccessKey) {
+      const secret = result?.secretAccessKey;
+      if (!secret) {
         throw new Error("Failed to fetch secret key");
       }
-      setSecretKeys((prev) => ({ ...prev, [id]: result.secretAccessKey }));
+      setSecretKeys((prev) => ({ ...prev, [id]: secret }));
     } catch (err) {
       handleError(err);
     }

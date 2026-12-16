@@ -10,7 +10,7 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings 0",
     "preview": "vite preview",
     "dev:server": "cd backend && air",
     "dev": "concurrently \"npm run dev:client\" \"npm run dev:server\""

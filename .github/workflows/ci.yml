@@ -76,10 +76,9 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # Non-blocking: main carries a pre-existing lint backlog. Lint still runs
-      # so new violations stay visible.
+      # Blocking, warnings included (--max-warnings 0 in package.json): main is
+      # lint clean, so any lint problem is a new one.
       - run: pnpm run lint
-        continue-on-error: true
       - run: pnpm run typecheck
       - name: Test (${{ needs.changes.outputs.frontend }})
         env:

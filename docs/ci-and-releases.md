@@ -11,8 +11,8 @@ public, so GitHub-hosted runners cost nothing.
 | Tag `vX.Y.Z` | every test | image `X.Y.Z`, `X.Y`, `X`; GitHub release with signed binaries |
 | Nightly, manual run | every test | nothing |
 
-The frontend job runs lint, typecheck, tests and build. Lint is advisory,
-because `main` carries a lint backlog. The backend job checks that the
+The frontend job runs lint, typecheck, tests and build. Lint blocks, and so
+does any lint warning. The backend job checks that the
 workflow's `GO_VERSION` matches the Go image in the `Dockerfile`, then runs the
 build, `go vet`, `gofmt` and `go test -race`. Two security jobs run as well:
 `govulncheck`, which blocks, and `pnpm audit`, which is advisory. The image and

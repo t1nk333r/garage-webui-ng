@@ -1,4 +1,3 @@
-import { createDisclosure } from "@/lib/disclosure";
 import { Alert, Modal } from "react-daisyui";
 import { useBucketContext } from "../context";
 import { useConfig } from "@/hooks/useConfig";
@@ -10,8 +9,7 @@ import { copyToClipboard, handleError } from "@/lib/utils";
 import { getPublicAccess } from "@/lib/website";
 import Checkbox from "@/components/ui/checkbox";
 import { useShareLink } from "./hooks";
-
-export const shareDialog = createDisclosure<{ key: string; prefix: string }>();
+import { shareDialog } from "./stores";
 
 const EXPIRY_OPTIONS = [
   { label: "15 minutes", value: 900 },

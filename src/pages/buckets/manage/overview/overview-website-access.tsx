@@ -62,6 +62,9 @@ const WebsiteAccessSection = () => {
   // `websiteAccess` is driven explicitly (see the toggle's onChange below) —
   // enabling requires confirmation, so it must never ride this path.
   const onChange = useDebounce((values: DeepPartial<WebsiteConfigSchema>) => {
+    // Before the bucket has loaded there is no state to save, and Garage
+    // rejects a websiteAccess body without "enabled".
+    if (values.websiteAccess === undefined) return;
     const data = {
       enabled: values.websiteAccess,
       indexDocument: values.websiteAccess
@@ -96,7 +99,7 @@ const WebsiteAccessSection = () => {
       onChange(values);
     });
     return unsubscribe;
-  }, [data]);
+  }, [data, form, onChange]);
 
   const onToggleWebsiteAccess = (next: boolean) => {
     if (next) {

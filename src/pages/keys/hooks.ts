@@ -4,7 +4,7 @@ import {
   UseMutationOptions,
   useQuery,
 } from "@tanstack/react-query";
-import { Key } from "./types";
+import { Key, KeyInfo } from "./types";
 import { CreateKeySchema } from "./schema";
 
 export const useKeys = () => {
@@ -15,21 +15,21 @@ export const useKeys = () => {
 };
 
 export const useCreateKey = (
-  options?: UseMutationOptions<any, Error, CreateKeySchema>
+  options?: UseMutationOptions<KeyInfo, Error, CreateKeySchema>
 ) => {
   return useMutation({
     mutationFn: async (body) => {
       if (body.isImport) {
-        return api.post("/v2/ImportKey", { body });
+        return api.post<KeyInfo>("/v2/ImportKey", { body });
       }
-      return api.post("/v2/CreateKey", { body });
+      return api.post<KeyInfo>("/v2/CreateKey", { body });
     },
     ...options,
   });
 };
 
 export const useRemoveKey = (
-  options?: UseMutationOptions<any, Error, string>
+  options?: UseMutationOptions<unknown, Error, string>
 ) => {
   return useMutation({
     mutationFn: (id) => api.post("/v2/DeleteKey", { params: { id } }),
