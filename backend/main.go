@@ -53,6 +53,15 @@ func main() {
 	if *healthCheck {
 		os.Exit(runHealthCheck())
 	}
+
+	// Trust the extra CAs before anything connects out, -check-clusters
+	// included. A bad file is fatal, like any other startup setting.
+	if n, err := utils.LoadExtraCAs(os.Getenv("EXTRA_CA_CERTS")); err != nil {
+		log.Fatalf("EXTRA_CA_CERTS: %v", err)
+	} else if n > 0 {
+		log.Printf("trusting %d extra CA certificates from %s", n, os.Getenv("EXTRA_CA_CERTS"))
+	}
+
 	switch {
 	case *checkClusters:
 		os.Exit(runCheckClusters())

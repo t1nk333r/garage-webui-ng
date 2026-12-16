@@ -196,6 +196,7 @@ Garage WebUI-NG reads your `garage.toml`, and an environment variable overrides 
 | `MAX_UPLOAD_SIZE_MB` | `512` | Largest single file the object browser accepts, in MB. The server refuses a larger upload with 413 before buffering it. Keep it at or below the body-size limit of any reverse proxy in front of the app, such as nginx `client_max_body_size` or Caddy `request_body max_size`. |
 | `S3_REGION` | `garage` | S3 region name. |
 | `CONFIG_PATH` | `/etc/garage.toml` | Path to the Garage config file to read. |
+| `EXTRA_CA_CERTS` | *(unset)* | Path to a PEM file of certificate authorities to trust **in addition to** the system ones, for every connection to Garage and to the OIDC provider. See [Garage behind a private CA](#garage-behind-a-private-ca). The app refuses to start if the file is unreadable or holds no certificate. |
 | `CLUSTER_NAME` | `Garage` | Name the cluster switcher shows for the cluster configured above. Only seen when `CLUSTERS_FILE` adds another. |
 | `CLUSTERS_FILE` | *(unset)* | Path to a TOML file of further Garage clusters to manage. See [Several clusters](#several-clusters). The app refuses to start if the file cannot be read or an entry is incomplete. |
 | `CLUSTER_SECRET_KEY_FILE` | `cluster-secret.key` beside `DB_PATH` | Key that encrypts the admin tokens of clusters added in Settings: 64 hex digits, for example from `openssl rand -hex 32`. Unset, the app creates the default file the first time a cluster is added. A path you set must exist; the app never creates it. Keep the key off the database's volume, as a Docker secret for example, so a copy of the volume does not hold both. |
@@ -213,6 +214,37 @@ Garage WebUI-NG reads your `garage.toml`, and an environment variable overrides 
 | `AUTH_VIEWER_USER_PASS` | *(unset)* | Legacy. Read-only viewer accounts, in the same format and with the same one-time import. |
 | `AUTH_VIEWER_USER_PASS_FILE` | *(unset)* | Path to a file holding the value. Takes precedence over the plain variable, and the trailing newline is ignored. |
 | `UPDATE_CHECK_ENABLED` | `false` | Check GitHub for a newer release and show the result in Settings → About. Off by default, because it is the only request this service sends anywhere other than the configured Garage cluster. When `true`, the server calls the GitHub releases API at most once every 6 hours, with a 5-second timeout, and caches the answer. A failed check never shows an error. |
+
+### Garage behind a private CA
+
+When Garage's admin or S3 API is served over HTTPS with a certificate from a private authority (a homelab CA, step-ca, a corporate CA) or a self-signed one, requests fail with `x509: certificate signed by unknown authority`, because the image trusts only the public CAs. Put the certificates to trust in one PEM file and point `EXTRA_CA_CERTS` at it. They are trusted **in addition to** the system ones, which is the difference from Go's own `SSL_CERT_FILE`: that variable replaces the system bundle.
+
+The file holds one or more `-----BEGIN CERTIFICATE-----` blocks: the CA certificate, or, for a self-signed Garage, the server certificate as it is. One file can hold every authority you need, for the primary cluster and every other one. The same setting covers the OIDC provider, so a provider behind the same CA works with no further configuration.
+
+With Docker Compose, mount the file read-only:
+
+```yaml
+services:
+  garage-webui-ng:
+    image: ghcr.io/t1nk333r/garage-webui-ng:latest
+    environment:
+      API_BASE_URL: https://garage.internal:3903
+      S3_ENDPOINT_URL: https://garage.internal:3900
+      EXTRA_CA_CERTS: /etc/garage-webui-ng/ca.pem
+    volumes:
+      - ./ca.pem:/etc/garage-webui-ng/ca.pem:ro
+```
+
+With systemd, add a line to the unit (or a drop-in from `systemctl edit garage-webui-ng`):
+
+```ini
+[Service]
+Environment=EXTRA_CA_CERTS=/etc/garage-webui-ng/ca.pem
+```
+
+At startup the log says `trusting 2 extra CA certificates from /etc/garage-webui-ng/ca.pem`. The app reads the file once, so restart it after you change it. `garage-webui-ng -check-clusters` honors the variable too.
+
+There is deliberately no setting to skip certificate verification. The admin token and the S3 secrets travel over these connections, and turning verification off would hand them to anyone on the path. A self-signed certificate works by going into `EXTRA_CA_CERTS`, so please do not add such a switch.
 
 ### Several clusters
 

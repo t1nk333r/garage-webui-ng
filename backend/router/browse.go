@@ -22,6 +22,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	awshttp "github.com/aws/aws-sdk-go-v2/aws/transport/http"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
@@ -1510,6 +1511,11 @@ func newS3Client(cluster *utils.Cluster, bucket, endpoint string, need keyNeed) 
 	awsConfig := aws.Config{
 		Credentials: target.Creds,
 		Region:      cluster.GetS3Region(),
+		// The SDK builds its own transport, so it takes the extra CAs through
+		// the TLS config. A nil config is the system default.
+		HTTPClient: awshttp.NewBuildableClient().WithTransportOptions(func(tr *http.Transport) {
+			tr.TLSClientConfig = utils.OutboundTLSConfig()
+		}),
 	}
 
 	// Build S3 client with custom endpoint resolver for proper signing

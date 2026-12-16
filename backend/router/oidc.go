@@ -71,7 +71,7 @@ var oidcAttempts = newLoginLimiter(20, time.Minute)
 // oidcHTTPClient is used for every call to the provider: discovery, the key
 // set, the token exchange and userinfo. The timeout keeps a hung provider
 // from holding a request open.
-var oidcHTTPClient = &http.Client{Timeout: oidcHTTPTimeout}
+var oidcHTTPClient = &http.Client{Timeout: oidcHTTPTimeout, Transport: utils.Outbound}
 
 // loadOIDCConfig reads the configuration. It returns (nil, nil) when single
 // sign-on is off (OIDC_ISSUER unset), and an error when it is half set up, so

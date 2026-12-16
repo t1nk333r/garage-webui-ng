@@ -956,6 +956,18 @@ type fixtureKey struct {
 // order-dependent.
 func newS3Fixture(t *testing.T, bucket string) *s3Fixture {
 	t.Helper()
+	return newS3FixtureWith(t, bucket, httptest.NewServer)
+}
+
+// newS3FixtureTLS is newS3Fixture with both fake servers behind a certificate
+// that only utils.LoadExtraCAs can make trusted.
+func newS3FixtureTLS(t *testing.T, bucket string) *s3Fixture {
+	t.Helper()
+	return newS3FixtureWith(t, bucket, httptest.NewTLSServer)
+}
+
+func newS3FixtureWith(t *testing.T, bucket string, start func(http.Handler) *httptest.Server) *s3Fixture {
+	t.Helper()
 	utils.InitCacheManager()
 
 	f := &s3Fixture{
@@ -966,7 +978,7 @@ func newS3Fixture(t *testing.T, bucket string) *s3Fixture {
 	}
 
 	const accessKeyID = "AKIATESTFIXTURE"
-	f.adminServer = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	f.adminServer = start(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.adminMu.Lock()
 		f.adminPaths = append(f.adminPaths, r.URL.Path)
 		f.adminURIs = append(f.adminURIs, r.URL.RequestURI())
@@ -1039,7 +1051,7 @@ func newS3Fixture(t *testing.T, bucket string) *s3Fixture {
 	}))
 	t.Cleanup(f.adminServer.Close)
 
-	f.s3Server = httptest.NewServer(http.HandlerFunc(f.handle))
+	f.s3Server = start(http.HandlerFunc(f.handle))
 	t.Cleanup(f.s3Server.Close)
 
 	t.Setenv("API_BASE_URL", f.adminServer.URL)
