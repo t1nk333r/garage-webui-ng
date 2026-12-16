@@ -61,12 +61,29 @@ func isViewerAllowed(r *http.Request) bool {
 	// the token that authorises it is minted with a POST purely because the key
 	// list is too large for a URL. It mutates nothing, so a read-only viewer
 	// may call it. Exact match only — this must never become a prefix.
+	//
+	// A few Garage Admin API v2 reads are POSTs because their parameters go in
+	// a JSON body (viewerReadPOSTs); the Operations page needs them to show a
+	// viewer the workers and block errors. Exact matches only, like the rest.
 	if r.Method == http.MethodPost {
 		return r.URL.Path == "/auth/logout" ||
 			r.URL.Path == "/auth/change-password" ||
-			r.URL.Path == "/browse/download-token"
+			r.URL.Path == "/browse/download-token" ||
+			viewerReadPOSTs[r.URL.Path]
 	}
 	return false
+}
+
+// viewerReadPOSTs are Garage Admin API v2 endpoints that read but take POST.
+// None changes anything: ListWorkers and GetWorkerInfo report background
+// workers, GetWorkerVariable reads tuning values (SetWorkerVariable is the
+// write and is not here), and GetBlockInfo lists the objects that reference a
+// data block, which a viewer can already browse.
+var viewerReadPOSTs = map[string]bool{
+	"/v2/ListWorkers":       true,
+	"/v2/GetWorkerInfo":     true,
+	"/v2/GetWorkerVariable": true,
+	"/v2/GetBlockInfo":      true,
 }
 
 // hasSecretKeyParam reports whether a query string carries a showSecretKey

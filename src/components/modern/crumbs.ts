@@ -5,6 +5,7 @@ const sectionLabels: Record<string, string> = {
   "/buckets": "Buckets",
   "/keys": "Access keys",
   "/cluster": "Cluster",
+  "/operations": "Operations",
   "/settings": "Settings",
 };
 
