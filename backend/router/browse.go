@@ -43,14 +43,14 @@ func (b *Browse) GetObjects(w http.ResponseWriter, r *http.Request) {
 		continuationToken = aws.String(next)
 	}
 
-	client, err := getS3Client(utils.ClusterFrom(r.Context()), bucket)
+	client, s3Bucket, err := getS3Client(utils.ClusterFrom(r.Context()), bucket)
 	if err != nil {
 		utils.ResponseError(w, err)
 		return
 	}
 
 	objects, err := client.ListObjectsV2(r.Context(), &s3.ListObjectsV2Input{
-		Bucket:            aws.String(bucket),
+		Bucket:            aws.String(s3Bucket),
 		Prefix:            aws.String(prefix),
 		Delimiter:         aws.String("/"),
 		MaxKeys:           aws.Int32(limit),
@@ -113,7 +113,7 @@ func (b *Browse) SearchObjects(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	client, err := getS3Client(utils.ClusterFrom(r.Context()), bucket)
+	client, s3Bucket, err := getS3Client(utils.ClusterFrom(r.Context()), bucket)
 	if err != nil {
 		utils.ResponseError(w, err)
 		return
@@ -130,7 +130,7 @@ func (b *Browse) SearchObjects(w http.ResponseWriter, r *http.Request) {
 	var token *string
 	for pages := 0; pages < searchMaxPages; pages++ {
 		out, err := client.ListObjectsV2(r.Context(), &s3.ListObjectsV2Input{
-			Bucket:            aws.String(bucket),
+			Bucket:            aws.String(s3Bucket),
 			Prefix:            aws.String(prefix),
 			MaxKeys:           aws.Int32(searchPageSize),
 			ContinuationToken: token,
@@ -185,7 +185,7 @@ func (b *Browse) GetOneObject(w http.ResponseWriter, r *http.Request) {
 	view := queryParams.Get("view") == "1"
 	download := queryParams.Get("dl") == "1"
 
-	client, err := getS3Client(utils.ClusterFrom(r.Context()), bucket)
+	client, s3Bucket, err := getS3Client(utils.ClusterFrom(r.Context()), bucket)
 	if err != nil {
 		utils.ResponseError(w, err)
 		return
@@ -193,7 +193,7 @@ func (b *Browse) GetOneObject(w http.ResponseWriter, r *http.Request) {
 
 	if !view && !download {
 		object, err := client.HeadObject(r.Context(), &s3.HeadObjectInput{
-			Bucket: aws.String(bucket),
+			Bucket: aws.String(s3Bucket),
 			Key:    aws.String(key),
 		})
 		if err != nil {
@@ -209,7 +209,7 @@ func (b *Browse) GetOneObject(w http.ResponseWriter, r *http.Request) {
 	}
 
 	input := &s3.GetObjectInput{
-		Bucket: aws.String(bucket),
+		Bucket: aws.String(s3Bucket),
 		Key:    aws.String(key),
 	}
 	if rng := singleByteRange(r.Header); rng != "" {
@@ -364,7 +364,7 @@ func (b *Browse) PutObject(w http.ResponseWriter, r *http.Request) {
 		defer file.Close()
 	}
 
-	client, err := getS3Client(utils.ClusterFrom(r.Context()), bucket)
+	client, s3Bucket, err := getS3Client(utils.ClusterFrom(r.Context()), bucket)
 	if err != nil {
 		drainRequestBody(r)
 		utils.ResponseError(w, err)
@@ -382,7 +382,7 @@ func (b *Browse) PutObject(w http.ResponseWriter, r *http.Request) {
 	contentType = resolveUploadContentType(contentType, key)
 
 	result, err := client.PutObject(r.Context(), &s3.PutObjectInput{
-		Bucket:        aws.String(bucket),
+		Bucket:        aws.String(s3Bucket),
 		Key:           aws.String(key),
 		Body:          file,
 		ContentLength: aws.Int64(size),
@@ -405,7 +405,7 @@ func (b *Browse) DeleteObject(w http.ResponseWriter, r *http.Request) {
 	recursive := r.URL.Query().Get("recursive") == "true"
 	isDirectory := strings.HasSuffix(key, "/")
 
-	client, err := getS3Client(utils.ClusterFrom(r.Context()), bucket)
+	client, s3Bucket, err := getS3Client(utils.ClusterFrom(r.Context()), bucket)
 	if err != nil {
 		utils.ResponseError(w, err)
 		return
@@ -423,7 +423,7 @@ func (b *Browse) DeleteObject(w http.ResponseWriter, r *http.Request) {
 
 		for {
 			objects, err := client.ListObjectsV2(r.Context(), &s3.ListObjectsV2Input{
-				Bucket:            aws.String(bucket),
+				Bucket:            aws.String(s3Bucket),
 				Prefix:            aws.String(key),
 				ContinuationToken: continuationToken,
 			})
@@ -439,7 +439,7 @@ func (b *Browse) DeleteObject(w http.ResponseWriter, r *http.Request) {
 
 			for _, batch := range chunkObjectIdentifiers(keys, maxListKeys) {
 				res, err := client.DeleteObjects(r.Context(), &s3.DeleteObjectsInput{
-					Bucket: aws.String(bucket),
+					Bucket: aws.String(s3Bucket),
 					Delete: &types.Delete{Objects: batch},
 				})
 				if err != nil {
@@ -466,7 +466,7 @@ func (b *Browse) DeleteObject(w http.ResponseWriter, r *http.Request) {
 
 	// Delete single object
 	res, err := client.DeleteObject(r.Context(), &s3.DeleteObjectInput{
-		Bucket: aws.String(bucket),
+		Bucket: aws.String(s3Bucket),
 		Key:    aws.String(key),
 	})
 
@@ -503,7 +503,7 @@ func (b *Browse) BulkDeleteObjects(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	client, err := getS3Client(utils.ClusterFrom(r.Context()), bucket)
+	client, s3Bucket, err := getS3Client(utils.ClusterFrom(r.Context()), bucket)
 	if err != nil {
 		utils.ResponseError(w, err)
 		return
@@ -522,7 +522,7 @@ func (b *Browse) BulkDeleteObjects(w http.ResponseWriter, r *http.Request) {
 	failed := []map[string]string{}
 	for _, batch := range chunkObjectIdentifiers(ids, maxListKeys) {
 		res, err := client.DeleteObjects(r.Context(), &s3.DeleteObjectsInput{
-			Bucket: aws.String(bucket),
+			Bucket: aws.String(s3Bucket),
 			Delete: &types.Delete{Objects: batch},
 		})
 		if err != nil {
@@ -648,7 +648,7 @@ func (b *Browse) DownloadArchive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	client, err := getS3Client(utils.ClusterFrom(r.Context()), bucket)
+	client, s3Bucket, err := getS3Client(utils.ClusterFrom(r.Context()), bucket)
 	if err != nil {
 		utils.ResponseError(w, err)
 		return
@@ -673,7 +673,7 @@ func (b *Browse) DownloadArchive(w http.ResponseWriter, r *http.Request) {
 		}
 
 		obj, err := client.GetObject(r.Context(), &s3.GetObjectInput{
-			Bucket: aws.String(bucket),
+			Bucket: aws.String(s3Bucket),
 			Key:    aws.String(key),
 		})
 		if err != nil {
@@ -868,13 +868,13 @@ func commonStringPrefix(a, b string) string {
 // GET /multipart/{bucket} — list unfinished multipart uploads for a bucket.
 func (b *Browse) ListMultipartUploads(w http.ResponseWriter, r *http.Request) {
 	bucket := r.PathValue("bucket")
-	client, err := getS3Client(utils.ClusterFrom(r.Context()), bucket)
+	client, s3Bucket, err := getS3Client(utils.ClusterFrom(r.Context()), bucket)
 	if err != nil {
 		utils.ResponseError(w, err)
 		return
 	}
 	out, err := client.ListMultipartUploads(r.Context(), &s3.ListMultipartUploadsInput{
-		Bucket: aws.String(bucket),
+		Bucket: aws.String(s3Bucket),
 	})
 	if err != nil {
 		utils.ResponseError(w, fmt.Errorf("cannot list multipart uploads: %w", err))
@@ -901,7 +901,7 @@ func (b *Browse) ListMultipartUploads(w http.ResponseWriter, r *http.Request) {
 func (b *Browse) AbortMultipartUpload(w http.ResponseWriter, r *http.Request) {
 	bucket := r.PathValue("bucket")
 	q := r.URL.Query()
-	client, err := getS3Client(utils.ClusterFrom(r.Context()), bucket)
+	client, s3Bucket, err := getS3Client(utils.ClusterFrom(r.Context()), bucket)
 	if err != nil {
 		utils.ResponseError(w, err)
 		return
@@ -909,7 +909,7 @@ func (b *Browse) AbortMultipartUpload(w http.ResponseWriter, r *http.Request) {
 
 	abort := func(key, uploadID string) error {
 		_, err := client.AbortMultipartUpload(r.Context(), &s3.AbortMultipartUploadInput{
-			Bucket:   aws.String(bucket),
+			Bucket:   aws.String(s3Bucket),
 			Key:      aws.String(key),
 			UploadId: aws.String(uploadID),
 		})
@@ -918,7 +918,7 @@ func (b *Browse) AbortMultipartUpload(w http.ResponseWriter, r *http.Request) {
 
 	if q.Get("all") == "true" {
 		out, err := client.ListMultipartUploads(r.Context(), &s3.ListMultipartUploadsInput{
-			Bucket: aws.String(bucket),
+			Bucket: aws.String(s3Bucket),
 		})
 		if err != nil {
 			utils.ResponseError(w, fmt.Errorf("cannot list multipart uploads: %w", err))
@@ -967,14 +967,14 @@ func (b *Browse) ShareObject(w http.ResponseWriter, r *http.Request) {
 		expires = max
 	}
 
-	client, err := getS3ClientForEndpoint(cluster, bucket, cluster.GetS3PublicEndpoint())
+	client, s3Bucket, err := getS3ClientForEndpoint(cluster, bucket, cluster.GetS3PublicEndpoint())
 	if err != nil {
 		utils.ResponseError(w, err)
 		return
 	}
 	presign := s3.NewPresignClient(client)
 	req, err := presign.PresignGetObject(r.Context(), &s3.GetObjectInput{
-		Bucket: aws.String(bucket),
+		Bucket: aws.String(s3Bucket),
 		Key:    aws.String(key),
 	}, s3.WithPresignExpires(time.Duration(expires)*time.Second))
 	if err != nil {
@@ -1358,15 +1358,20 @@ func forgetRefusedCredentials(clusterID, bucket string) func(*s3.Options) {
 	}
 }
 
-func getS3Client(cluster *utils.Cluster, bucket string) (*s3.Client, error) {
+// getS3Client returns an S3 client for the bucket the {bucket} path segment
+// names, and the bucket name to send to S3 with it. Handlers must put that
+// name in every S3 input, never the segment: the segment stays what URLs, cache
+// keys and download tokens use.
+func getS3Client(cluster *utils.Cluster, bucket string) (*s3.Client, string, error) {
 	return getS3ClientForEndpoint(cluster, bucket, cluster.GetS3Endpoint())
 }
 
-func getS3ClientForEndpoint(cluster *utils.Cluster, bucket, endpoint string) (*s3.Client, error) {
+func getS3ClientForEndpoint(cluster *utils.Cluster, bucket, endpoint string) (*s3.Client, string, error) {
 	creds, err := getBucketCredentials(cluster, bucket)
 	if err != nil {
-		return nil, fmt.Errorf("cannot get credentials for bucket %s: %w", bucket, err)
+		return nil, "", fmt.Errorf("cannot get credentials for bucket %s: %w", bucket, err)
 	}
+	s3Bucket := bucket
 
 	// Determine whether to disable HTTPS
 	disableHTTPS := !strings.HasPrefix(endpoint, "https://")
@@ -1389,5 +1394,5 @@ func getS3ClientForEndpoint(cluster *utils.Cluster, bucket, endpoint string) (*s
 		})
 	}, forgetRefusedCredentials(cluster.ID, bucket))
 
-	return client, nil
+	return client, s3Bucket, nil
 }

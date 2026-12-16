@@ -396,7 +396,7 @@ func TestListingBackgroundRunNeverEnables(t *testing.T) {
 	const bucket = "listing-update-mode"
 	f := newListingFixture(t, bucket)
 	f.PutTestObject("a.txt", "a", "text/plain")
-	client, err := getS3Client(utils.Garage, bucket)
+	client, _, err := getS3Client(utils.Garage, bucket)
 	if err != nil {
 		t.Fatal(err)
 	}

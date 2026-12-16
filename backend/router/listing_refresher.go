@@ -274,7 +274,7 @@ func (lr *listingRefresher) refreshBucket(ctx context.Context, cluster *utils.Cl
 	}
 	// A bucket without a read+write key cannot have a listing at all; that is
 	// not worth a log line on every sweep.
-	client, err := getS3Client(cluster, bucket)
+	client, s3Bucket, err := getS3Client(cluster, bucket)
 	if err != nil {
 		return
 	}
@@ -290,7 +290,7 @@ func (lr *listingRefresher) refreshBucket(ctx context.Context, cluster *utils.Cl
 
 	syncCtx, cancel := context.WithTimeout(ctx, listingSyncTimeout)
 	defer cancel()
-	res, err := syncListing(syncCtx, client, bucket, indexDoc, listingUpdate, nil)
+	res, err := syncListing(syncCtx, client, s3Bucket, indexDoc, listingUpdate, nil)
 	if errors.Is(err, errListingNotEnabled) || errors.Is(err, errListingConflict) {
 		lr.report(key, nil)
 		return
