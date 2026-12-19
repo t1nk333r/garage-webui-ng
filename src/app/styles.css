@@ -10,6 +10,21 @@
   body {
     @apply bg-base-200 overflow-hidden;
   }
+
+  /* Dark Drivetek theme: the brand kit's dark ground, brand navy with a teal
+     glow from the lower right and a blue glow from the upper left, fixed to
+     the viewport. Cards and fields keep their own fills (base-100/300). */
+  html[data-theme="dark-drivetek"] {
+    background-color: #0a1f44;
+  }
+  html[data-theme="dark-drivetek"] body {
+    background-color: #0a1f44;
+    background-image:
+      radial-gradient(1100px 700px at 85% 110%, rgba(0, 184, 169, 0.3), transparent 60%),
+      radial-gradient(900px 600px at 10% -10%, rgba(27, 61, 115, 0.9), transparent 60%);
+    background-repeat: no-repeat;
+    background-attachment: fixed;
+  }
 }
 
 @layer utilities {

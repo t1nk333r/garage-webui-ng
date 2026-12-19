@@ -139,22 +139,23 @@ const drivetek = {
   "error-content": "#ffffff",
 };
 
-// Navy surfaces (the page background is the brand navy itself) with teal as
-// the primary and accent, from the same two Drivetek colors.
+// Navy surfaces (the page background is the brand navy itself, with the brand
+// kit's dark ground gradient in styles.css) with teal as the primary and
+// accent; cards #102a5c, borders #26467d, text #f4f8ff (brand kit).
 const darkDrivetek = {
   "color-scheme": "dark",
   primary: "#00b8a9",
   "primary-content": "#0a1f44",
-  secondary: "#93b4f0",
+  secondary: "#a9bddb",
   "secondary-content": "#0a1f44",
   accent: "#00b8a9",
   "accent-content": "#0a1f44",
-  neutral: "#1d3a6e",
-  "neutral-content": "#e6ecf5",
-  "base-100": "#102a57",
+  neutral: "#17386f",
+  "neutral-content": "#f4f8ff",
+  "base-100": "#102a5c",
   "base-200": "#0a1f44",
-  "base-300": "#1d3a6e",
-  "base-content": "#e6ecf5",
+  "base-300": "#26467d",
+  "base-content": "#f4f8ff",
   info: "#60a5fa",
   "info-content": "#0a1f44",
   success: "#4ade80",
